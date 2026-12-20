@@ -12,6 +12,7 @@
 #define LOCONET_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
@@ -172,6 +173,14 @@ bool loconet_message_raw_add(LocoNetMessageRaw *raw, uint8_t byte);
  *         LOCONET_CHECKSUM_RESULT.
  */
 bool loconet_message_raw_checksum_ok(const LocoNetMessageRaw *raw);
+
+/**
+ * @brief Whether a message is well formed: an opcode first, the length its opcode or count byte
+ *        gives, data bytes with bit 7 clear, and a correct checksum.
+ * @param raw The message, checksum included.
+ * @return true when every rule holds.
+ */
+bool loconet_message_raw_valid(const LocoNetMessageRaw *raw);
 
 /**
  * @brief Compute the checksum of the bytes added so far and append it.
@@ -1318,6 +1327,7 @@ typedef struct LocoNetBus {
     int64_t deadline_us;
     int64_t attempt_deadline_us;
     int64_t first_attempt_us;
+    uint32_t collisions;
 } LocoNetBus;
 
 /**
@@ -1379,6 +1389,146 @@ bool loconet_bus_wake(LocoNetBus *bus, LocoNetTransmitResult *result);
  * @return true when a packet was dropped. Its result is LOCONET_TRANSMIT_CANCELLED.
  */
 bool loconet_bus_cancel(LocoNetBus *bus);
+
+#ifndef LOCONET_SEND_QUEUE_SIZE
+/** @brief How many packets loconet_send() can hold, the one on the wire included. Define it before including loconet.h to change it. */
+#define LOCONET_SEND_QUEUE_SIZE 8
+#endif
+
+/** @brief What happened when a message was handed to loconet_send(). */
+typedef enum LocoNetSendResult {
+    /** @brief Accepted. on_transmitted reports what happens on the bus. */
+    LOCONET_SEND_QUEUED = 0,
+    /** @brief LOCONET_SEND_QUEUE_SIZE packets are already waiting. Try again later. */
+    LOCONET_SEND_QUEUE_FULL,
+    /** @brief The message's opcode, length, data bytes or checksum are wrong. */
+    LOCONET_SEND_INVALID_MESSAGE,
+    /** @brief No port is attached. */
+    LOCONET_SEND_NOT_ATTACHED,
+} LocoNetSendResult;
+
+/** @brief Receives every valid message on the bus, the ones this device sent included. */
+typedef void (*LocoNetMessageCallback)(void *ctx, const LocoNetMessageRaw *message);
+
+/** @brief Receives what happened to each message given to loconet_send(). */
+typedef void (*LocoNetTransmittedCallback)(void *ctx, const LocoNetMessageRaw *message, LocoNetTransmitResult result);
+
+/** @brief The application's callbacks. Both may be NULL. */
+typedef struct LocoNetConfig {
+    LocoNetMessageCallback on_message;
+    LocoNetTransmittedCallback on_transmitted;
+    /** @brief Passed to both callbacks. */
+    void *ctx;
+} LocoNetConfig;
+
+/** @brief Counters for diagnostics. */
+typedef struct LocoNetStats {
+    /** @brief Valid messages passed to on_message. */
+    uint32_t received;
+    /** @brief Messages that went out on the bus with a matching echo. */
+    uint32_t sent;
+    /** @brief Received packets whose checksum was wrong. */
+    uint32_t bad_checksums;
+    /** @brief Incomplete packets the framer discarded. */
+    uint32_t dropped_packets;
+    /** @brief OPC_BUSY messages, which are dropped as the specification asks. */
+    uint32_t busy_messages;
+    /** @brief Collisions while transmitting. */
+    uint32_t collisions;
+} LocoNetStats;
+
+/**
+ * @brief One LocoNet connection: framer, bus access, send queue and callbacks.
+ *
+ * Set it up with loconet_init(), then give it a port with loconet_port_attach(). Fields are
+ * private.
+ */
+typedef struct LocoNet {
+    LocoNetConfig config;
+    const LocoNetPort *port;
+    LocoNetFramer framer;
+    LocoNetBus bus;
+    LocoNetMessageRaw queue[LOCONET_SEND_QUEUE_SIZE];
+    uint8_t queue_head;
+    uint8_t queue_count;
+    LocoNetStats stats;
+} LocoNet;
+
+/**
+ * @brief Set up a LocoNet connection. It sends nothing until a port is attached.
+ * @param loconet The connection.
+ * @param config  The callbacks. Copied, so it may be a temporary.
+ */
+void loconet_init(LocoNet *loconet, const LocoNetConfig *config);
+
+/**
+ * @brief Queue a message for the bus. Never blocks, and is safe from any task and from both
+ *        callbacks.
+ * @param loconet The connection.
+ * @param message The message, checksum included.
+ * @return LOCONET_SEND_QUEUED when accepted; on_transmitted reports the outcome later.
+ */
+LocoNetSendResult loconet_send(LocoNet *loconet, const LocoNetMessageRaw *message);
+
+/**
+ * @brief A copy of the diagnostic counters.
+ * @param loconet The connection.
+ * @return The counters.
+ */
+LocoNetStats loconet_stats(const LocoNet *loconet);
+
+/**
+ * @brief A name for a send result, for logs.
+ * @param result The result.
+ * @return The name without its LOCONET_SEND_ prefix, or "UNKNOWN".
+ */
+const char *loconet_send_result_name(LocoNetSendResult result);
+
+/**
+ * @brief A name for a transmit result, for logs.
+ * @param result The result.
+ * @return The name without its LOCONET_TRANSMIT_ prefix, or "UNKNOWN".
+ */
+const char *loconet_transmit_result_name(LocoNetTransmitResult result);
+
+/**
+ * @brief Attach a board's port and start the bus. Call on the task that reports port events.
+ * @param loconet The connection.
+ * @param port    The hooks. It must outlive the attachment. now_us and wake_at must be safe to call
+ *                from any task, because loconet_send() calls them.
+ */
+void loconet_port_attach(LocoNet *loconet, const LocoNetPort *port);
+
+/**
+ * @brief Detach the port. Every queued message ends with LOCONET_TRANSMIT_CANCELLED.
+ * @param loconet The connection.
+ */
+void loconet_port_detach(LocoNet *loconet);
+
+/**
+ * @brief Port event: a byte arrived from the bus.
+ * @param loconet The connection.
+ * @param byte    The byte.
+ */
+void loconet_port_byte(LocoNet *loconet, uint8_t byte);
+
+/**
+ * @brief Port event: the line went to space.
+ * @param loconet The connection.
+ */
+void loconet_port_line_active(LocoNet *loconet);
+
+/**
+ * @brief Port event: a BREAK, or a UART error that broke a byte, arrived from the bus.
+ * @param loconet The connection.
+ */
+void loconet_port_break(LocoNet *loconet);
+
+/**
+ * @brief Port event: the time set with wake_at has come.
+ * @param loconet The connection.
+ */
+void loconet_port_wake(LocoNet *loconet);
 
 #ifdef __cplusplus
 }

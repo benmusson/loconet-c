@@ -11,6 +11,7 @@ static const TestSuite *const suites[] = {
     &loco_slot_tests,
     &special_slot_tests,
     &bus_tests,
+    &loconet_tests,
 };
 
 int main(void) {

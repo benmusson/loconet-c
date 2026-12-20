@@ -18,6 +18,8 @@ typedef struct FakePort {
     int64_t written_at;
     int breaks;
     uint32_t break_us;
+    int lock_depth;
+    bool nested_lock;
 } FakePort;
 
 void fake_port_init(FakePort *fake);

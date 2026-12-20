@@ -27,3 +27,10 @@
   master and priority delays, priority drop when another device seizes the bus, 15-bit BREAK on a
   collision, at least 25 attempts over at least 375 ms, no-echo timeout and disconnect after 100 ms
   at space.
+- `LocoNet`: `loconet_init`, `loconet_send` with a queue of `LOCONET_SEND_QUEUE_SIZE` packets,
+  `on_message` and `on_transmitted` callbacks, port events, `loconet_port_detach`, which cancels
+  queued packets, `loconet_stats` and names for send and transmit results. BUSY messages are
+  dropped and counted.
+- `loconet_message_raw_valid`, which checks a message's opcode, length, data bytes and checksum.
+- Ports must make `now_us` and `wake_at` safe to call from any task, because `loconet_send` calls
+  them.

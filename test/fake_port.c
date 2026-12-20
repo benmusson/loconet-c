@@ -33,6 +33,17 @@ static bool fake_line_space(void *ctx) {
     return fake->space;
 }
 
+static void fake_lock(void *ctx) {
+    FakePort *const fake = ctx;
+    if (fake->lock_depth > 0) fake->nested_lock = true;
+    fake->lock_depth++;
+}
+
+static void fake_unlock(void *ctx) {
+    FakePort *const fake = ctx;
+    fake->lock_depth--;
+}
+
 void fake_port_init(FakePort *fake) {
     *fake = (FakePort){
         .port = {
@@ -42,8 +53,8 @@ void fake_port_init(FakePort *fake) {
             .send_break = fake_send_break,
             .wake_at = fake_wake_at,
             .line_space = fake_line_space,
-            .lock = NULL,
-            .unlock = NULL,
+            .lock = fake_lock,
+            .unlock = fake_unlock,
         },
     };
 }

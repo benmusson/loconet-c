@@ -47,6 +47,7 @@ if(LOCONET_BUILD_TESTS)
         test/test_loco_slot.c
         test/test_special_slots.c
         test/test_bus.c
+        test/test_loconet.c
         test/fake_port.c
     )
     target_link_libraries(loconet_tests PRIVATE loconet)

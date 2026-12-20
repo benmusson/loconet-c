@@ -24,6 +24,30 @@ target_link_libraries(app PRIVATE loconet)
 
 When `ESP_PLATFORM` is set, `CMakeLists.txt` registers the library as an ESP-IDF component.
 
+An application sets up a `LocoNet` with its callbacks, attaches a board's port, and sends
+messages built by the encoders:
+
+```c
+static void on_message(void *ctx, const LocoNetMessageRaw *message) {
+    LocoNetMessageInputReport report;
+    if (loconet_message_input_report_decode(message, &report)) {
+        printf("input %u %s\n", report.address, report.state == LOCONET_INPUT_STATE_ON ? "on" : "off");
+    }
+}
+
+static LocoNet loconet;
+loconet_init(&loconet, &(LocoNetConfig){.on_message = on_message});
+loconet_port_attach(&loconet, &port);
+
+LocoNetMessageRaw message;
+loconet_message_power_on_encode(&message);
+loconet_send(&loconet, &message);
+```
+
+`loconet_send` never blocks. It queues the message, and `on_transmitted`, if set, reports what
+happened on the bus. The port calls `loconet_port_byte`, `loconet_port_line_active`,
+`loconet_port_break` and `loconet_port_wake` from one task, and the callbacks run on that task.
+
 ## Building the tests
 
 ```sh

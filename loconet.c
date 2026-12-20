@@ -18,7 +18,7 @@ int loconet_opcode_length(const uint8_t opcode) {
 }
 
 #define OPCODE_NAME(opcode) [(opcode) & LOCONET_MASK_DATA]
-#define OPCODE_UNKNOWN_NAME "UNKNOWN"
+#define NAME_UNKNOWN "UNKNOWN"
 
 static const char *const opcode_names[LOCONET_MASK_DATA + 1] = {
     OPCODE_NAME(LOCONET_OPC_BUSY) = "BUSY",
@@ -59,9 +59,9 @@ static const char *const opcode_names[LOCONET_MASK_DATA + 1] = {
 };
 
 const char *loconet_opcode_to_string(const uint8_t opcode) {
-    if (!opcode_flag_set(opcode)) return OPCODE_UNKNOWN_NAME;
+    if (!opcode_flag_set(opcode)) return NAME_UNKNOWN;
     const char *const name = opcode_names[opcode & LOCONET_MASK_DATA];
-    return name ? name : OPCODE_UNKNOWN_NAME;
+    return name ? name : NAME_UNKNOWN;
 }
 
 static bool message_raw_full(const LocoNetMessageRaw *raw) {
@@ -88,6 +88,27 @@ bool loconet_message_raw_add(LocoNetMessageRaw *raw, const uint8_t byte) {
 
 bool loconet_message_raw_checksum_ok(const LocoNetMessageRaw *raw) {
     return raw->size >= LOCONET_MESSAGE_MIN_SIZE && message_raw_xor(raw) == LOCONET_CHECKSUM_RESULT;
+}
+
+static bool message_raw_length_ok(const LocoNetMessageRaw *raw) {
+    const int fixed = loconet_opcode_length(raw->data[0]);
+    if (fixed != LOCONET_MESSAGE_LENGTH_NOT_FIXED) return raw->size == fixed;
+    return raw->size >= LOCONET_MESSAGE_MIN_VARIABLE_SIZE && raw->data[1] == raw->size;
+}
+
+static bool message_raw_data_bytes_ok(const LocoNetMessageRaw *raw) {
+    for (uint8_t i = 1; i < raw->size; i++) {
+        if (opcode_flag_set(raw->data[i])) return false;
+    }
+    return true;
+}
+
+bool loconet_message_raw_valid(const LocoNetMessageRaw *raw) {
+    return raw->size >= LOCONET_MESSAGE_MIN_SIZE
+        && opcode_flag_set(raw->data[0])
+        && message_raw_length_ok(raw)
+        && message_raw_data_bytes_ok(raw)
+        && loconet_message_raw_checksum_ok(raw);
 }
 
 bool loconet_message_raw_seal(LocoNetMessageRaw *raw) {
@@ -1319,6 +1340,7 @@ static bool bus_retry(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult 
 }
 
 static bool bus_collide(LocoNetBus *bus, const int64_t now) {
+    bus->collisions++;
     loconet_echo_cancel(&bus->echo);
     bus->port->send_break(bus->port->ctx, (uint32_t)BUS_BITS_US(LOCONET_BREAK_BITS));
     bus->phase = LOCONET_BUS_BREAKING;
@@ -1433,6 +1455,7 @@ bool loconet_bus_break(LocoNetBus *bus, LocoNetTransmitResult *result) {
         bus_note_space(bus, now);
         return false;
     }
+    bus->collisions++;
     loconet_echo_cancel(&bus->echo);
     return bus_retry(bus, now, result);
 }
@@ -1446,4 +1469,177 @@ bool loconet_bus_cancel(LocoNetBus *bus) {
     bus->holding = false;
     if (bus->phase != LOCONET_BUS_STARTUP) bus->phase = LOCONET_BUS_IDLE;
     return true;
+}
+
+static const char *const loconet_send_result_names[] = {
+    [LOCONET_SEND_QUEUED] = "QUEUED",
+    [LOCONET_SEND_QUEUE_FULL] = "QUEUE_FULL",
+    [LOCONET_SEND_INVALID_MESSAGE] = "INVALID_MESSAGE",
+    [LOCONET_SEND_NOT_ATTACHED] = "NOT_ATTACHED",
+};
+
+static const char *const loconet_transmit_result_names[] = {
+    [LOCONET_TRANSMIT_OK] = "OK",
+    [LOCONET_TRANSMIT_BUS_BUSY] = "BUS_BUSY",
+    [LOCONET_TRANSMIT_NO_ECHO] = "NO_ECHO",
+    [LOCONET_TRANSMIT_DISCONNECTED] = "DISCONNECTED",
+    [LOCONET_TRANSMIT_CANCELLED] = "CANCELLED",
+};
+
+#define LOCONET_NAME_COUNT(names) ((int)(sizeof(names) / sizeof((names)[0])))
+
+static const char *loconet_name(const char *const *names, const int count, const int index) {
+    return index >= 0 && index < count ? names[index] : NAME_UNKNOWN;
+}
+
+const char *loconet_send_result_name(const LocoNetSendResult result) {
+    return loconet_name(loconet_send_result_names, LOCONET_NAME_COUNT(loconet_send_result_names), (int)result);
+}
+
+const char *loconet_transmit_result_name(const LocoNetTransmitResult result) {
+    return loconet_name(loconet_transmit_result_names, LOCONET_NAME_COUNT(loconet_transmit_result_names), (int)result);
+}
+
+static void loconet_lock(const LocoNet *loconet) {
+    const LocoNetPort *const port = loconet->port;
+    if (port && port->lock) port->lock(port->ctx);
+}
+
+static void loconet_unlock(const LocoNet *loconet) {
+    const LocoNetPort *const port = loconet->port;
+    if (port && port->unlock) port->unlock(port->ctx);
+}
+
+static uint8_t loconet_queue_index(const LocoNet *loconet, const uint8_t offset) {
+    return (uint8_t)((loconet->queue_head + offset) % LOCONET_SEND_QUEUE_SIZE);
+}
+
+static bool loconet_queue_push(LocoNet *loconet, const LocoNetMessageRaw *message) {
+    loconet_lock(loconet);
+    const bool room = loconet->queue_count < LOCONET_SEND_QUEUE_SIZE;
+    if (room) {
+        loconet->queue[loconet_queue_index(loconet, loconet->queue_count)] = *message;
+        loconet->queue_count++;
+    }
+    loconet_unlock(loconet);
+    return room;
+}
+
+static bool loconet_queue_peek(LocoNet *loconet, LocoNetMessageRaw *message) {
+    loconet_lock(loconet);
+    const bool found = loconet->queue_count > 0;
+    if (found) *message = loconet->queue[loconet->queue_head];
+    loconet_unlock(loconet);
+    return found;
+}
+
+static bool loconet_queue_pop(LocoNet *loconet, LocoNetMessageRaw *message) {
+    loconet_lock(loconet);
+    const bool found = loconet->queue_count > 0;
+    if (found) {
+        *message = loconet->queue[loconet->queue_head];
+        loconet->queue_head = loconet_queue_index(loconet, 1);
+        loconet->queue_count--;
+    }
+    loconet_unlock(loconet);
+    return found;
+}
+
+static void loconet_report(LocoNet *loconet, const LocoNetTransmitResult result) {
+    LocoNetMessageRaw message;
+    if (!loconet_queue_pop(loconet, &message)) return;
+    if (result == LOCONET_TRANSMIT_OK) loconet->stats.sent++;
+    if (loconet->config.on_transmitted) loconet->config.on_transmitted(loconet->config.ctx, &message, result);
+}
+
+static void loconet_pump(LocoNet *loconet) {
+    LocoNetMessageRaw next;
+    if (loconet_bus_busy(&loconet->bus) || !loconet_queue_peek(loconet, &next)) return;
+    loconet_bus_transmit(&loconet->bus, &next);
+}
+
+static void loconet_after_bus(LocoNet *loconet, const bool finished, const LocoNetTransmitResult result) {
+    if (finished) loconet_report(loconet, result);
+    loconet_pump(loconet);
+}
+
+static void loconet_deliver(LocoNet *loconet, const LocoNetMessageRaw *packet) {
+    if (!loconet_message_raw_checksum_ok(packet)) {
+        loconet->stats.bad_checksums++;
+        return;
+    }
+    if (loconet_message_busy_decode(packet)) {
+        loconet->stats.busy_messages++;
+        return;
+    }
+    loconet->stats.received++;
+    if (loconet->config.on_message) loconet->config.on_message(loconet->config.ctx, packet);
+}
+
+static void loconet_frame(LocoNet *loconet, const uint8_t byte) {
+    LocoNetMessageRaw packet;
+    const LocoNetFramerResult framed = loconet_framer_push(&loconet->framer, byte, &packet);
+    if (framed == LOCONET_FRAMER_DROPPED) loconet->stats.dropped_packets++;
+    if (framed == LOCONET_FRAMER_PACKET) loconet_deliver(loconet, &packet);
+}
+
+void loconet_init(LocoNet *loconet, const LocoNetConfig *config) {
+    *loconet = (LocoNet){.config = *config};
+}
+
+LocoNetSendResult loconet_send(LocoNet *loconet, const LocoNetMessageRaw *message) {
+    const LocoNetPort *const port = loconet->port;
+    if (!loconet_message_raw_valid(message)) return LOCONET_SEND_INVALID_MESSAGE;
+    if (!port) return LOCONET_SEND_NOT_ATTACHED;
+    if (!loconet_queue_push(loconet, message)) return LOCONET_SEND_QUEUE_FULL;
+    port->wake_at(port->ctx, port->now_us(port->ctx));
+    return LOCONET_SEND_QUEUED;
+}
+
+LocoNetStats loconet_stats(const LocoNet *loconet) {
+    LocoNetStats stats = loconet->stats;
+    stats.collisions = loconet->bus.collisions;
+    return stats;
+}
+
+void loconet_port_attach(LocoNet *loconet, const LocoNetPort *port) {
+    loconet->port = port;
+    loconet_framer_reset(&loconet->framer);
+    loconet_bus_start(&loconet->bus, port);
+}
+
+void loconet_port_detach(LocoNet *loconet) {
+    LocoNetMessageRaw message;
+    while (loconet_queue_pop(loconet, &message)) {
+        if (loconet->config.on_transmitted) loconet->config.on_transmitted(loconet->config.ctx, &message, LOCONET_TRANSMIT_CANCELLED);
+    }
+    loconet->port = NULL;
+}
+
+void loconet_port_byte(LocoNet *loconet, const uint8_t byte) {
+    LocoNetTransmitResult result = LOCONET_TRANSMIT_OK;
+    if (!loconet->port) return;
+    const bool finished = loconet_bus_byte(&loconet->bus, byte, &result);
+    loconet_frame(loconet, byte);
+    loconet_after_bus(loconet, finished, result);
+}
+
+void loconet_port_line_active(LocoNet *loconet) {
+    if (!loconet->port) return;
+    loconet_bus_line_active(&loconet->bus);
+}
+
+void loconet_port_break(LocoNet *loconet) {
+    LocoNetTransmitResult result = LOCONET_TRANSMIT_OK;
+    if (!loconet->port) return;
+    loconet_framer_reset(&loconet->framer);
+    const bool finished = loconet_bus_break(&loconet->bus, &result);
+    loconet_after_bus(loconet, finished, result);
+}
+
+void loconet_port_wake(LocoNet *loconet) {
+    LocoNetTransmitResult result = LOCONET_TRANSMIT_OK;
+    if (!loconet->port) return;
+    const bool finished = loconet_bus_wake(&loconet->bus, &result);
+    loconet_after_bus(loconet, finished, result);
 }
