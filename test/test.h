@@ -12,9 +12,20 @@ typedef struct Test {
     TestFunction run;
 } Test;
 
+typedef struct TestSuite {
+    const char *name;
+    const Test *tests;
+    int count;
+} TestSuite;
+
+#define TEST_COUNT(tests) ((int)(sizeof(tests) / sizeof((tests)[0])))
 #define TEST_ASSERT(condition) test_assert((condition), #condition, __FILE__, __LINE__)
 
 void test_assert(bool passed, const char *expression, const char *file, int line);
-int test_run_all(const Test *tests, int count);
+int test_run_suites(const TestSuite *const *suites, int count);
+
+extern const TestSuite version_tests;
+extern const TestSuite message_tests;
+extern const TestSuite framer_tests;
 
 #endif

@@ -4,6 +4,11 @@
 
 #include <stdio.h>
 
+typedef struct TestTally {
+    int run;
+    int failed;
+} TestTally;
+
 static int failed_assertions;
 
 void test_assert(bool passed, const char *expression, const char *file, int line) {
@@ -12,19 +17,26 @@ void test_assert(bool passed, const char *expression, const char *file, int line
     printf("  %s:%d: %s\n", file, line, expression);
 }
 
-static bool test_run(const Test *test) {
+static bool test_run(const TestSuite *suite, const Test *test) {
     int failures_before = failed_assertions;
     test->run();
     bool passed = failed_assertions == failures_before;
-    printf("%s %s\n", passed ? "PASS" : "FAIL", test->name);
+    printf("%s %s: %s\n", passed ? "PASS" : "FAIL", suite->name, test->name);
     return passed;
 }
 
-int test_run_all(const Test *tests, int count) {
-    int failed_tests = 0;
-    for (int i = 0; i < count; i++) {
-        if (!test_run(&tests[i])) failed_tests++;
+static void test_run_suite(const TestSuite *suite, TestTally *tally) {
+    for (int i = 0; i < suite->count; i++) {
+        tally->run++;
+        if (!test_run(suite, &suite->tests[i])) tally->failed++;
     }
-    printf("%d of %d tests passed\n", count - failed_tests, count);
-    return failed_tests == 0 ? 0 : 1;
+}
+
+int test_run_suites(const TestSuite *const *suites, int count) {
+    TestTally tally = {0, 0};
+    for (int i = 0; i < count; i++) {
+        test_run_suite(suites[i], &tally);
+    }
+    printf("%d of %d tests passed\n", tally.run - tally.failed, tally.run);
+    return tally.failed == 0 ? 0 : 1;
 }

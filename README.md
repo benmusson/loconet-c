@@ -1,15 +1,14 @@
 # loconet-c
 
-A portable C99 implementation of the LocoNet wire format and transport.
+loconet-c reads and writes LocoNet in portable C99. It splits the received byte stream into
+packets, checks checksums, encodes and decodes messages, and follows the bus access rules of
+the LocoNet Personal Use Edition 1.0 specification. Throttles, slot tables, sensor caches and
+other device roles belong in applications.
 
-The library turns LocoNet bytes into typed messages, and gets those bytes on and off the bus
-correctly. Device roles such as throttles, slot tables and sensor caches are left to
-applications.
-
-- No allocation, no operating system calls. Every object is a struct the caller owns.
-- One header and one source file: `loconet.h` and `loconet.c`.
-- Hardware access comes from a port. The ESP32 port lives in
-  [loconet-esp32](https://github.com/benmusson/loconet-esp32).
+The library never allocates memory or calls the operating system, and every object is a
+struct you own. It is one header and one source file, `loconet.h` and `loconet.c`. Hardware
+access comes from a port; the ESP32 port is
+[loconet-esp32](https://github.com/benmusson/loconet-esp32).
 
 The library is under development and has no stable API yet.
 
