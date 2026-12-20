@@ -1280,7 +1280,7 @@ typedef enum LocoNetTransmitResult {
 /**
  * @brief The hooks a board provides to the core.
  *
- * Every hook gets @ref ctx as its first argument.
+ * Every hook gets @ref LocoNetPort::ctx as its first argument.
  */
 typedef struct LocoNetPort {
     /** @brief Passed to every hook. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- API reference built with Doxygen and published to GitHub Pages.
+
 ## 0.1.0 - 2026-12-20
 
 - CMake builds for a PC and for ESP-IDF, a host test runner and CI.

@@ -5,6 +5,8 @@ packets, checks checksums, encodes and decodes messages, and follows the bus acc
 the LocoNet Personal Use Edition 1.0 specification. Throttles, slot tables, sensor caches and
 other device roles belong in applications.
 
+The API reference is at [benmusson.github.io/loconet-c](https://benmusson.github.io/loconet-c/).
+
 The library never allocates memory or calls the operating system, and every object is a
 struct you own. It is one header and one source file, `loconet.h` and `loconet.c`. Hardware
 access comes from a port; the ESP32 port is
@@ -76,6 +78,19 @@ clang-format 21.1.8; other versions can format the same code differently.
 pip install clang-format==21.1.8
 git ls-files '*.c' '*.h' | xargs clang-format -i
 ```
+
+## Documentation
+
+The API reference comes from the Doxygen comments in `loconet.h`. CI builds it on every push and
+fails on a documentation error, and pushes to `main` publish it to GitHub Pages. To build it
+locally:
+
+```sh
+mkdir -p build
+doxygen Doxyfile
+```
+
+The pages are in `build/docs/html`.
 
 ## Licence
 
