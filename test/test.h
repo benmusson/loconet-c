@@ -27,5 +27,7 @@ int test_run_suites(const TestSuite *const *suites, int count);
 extern const TestSuite version_tests;
 extern const TestSuite message_tests;
 extern const TestSuite framer_tests;
+extern const TestSuite opcode_tests;
+extern const TestSuite codec_tests;
 
 #endif
