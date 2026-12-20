@@ -56,9 +56,9 @@ static void loconet_test_attach(LocoNetTest *test) {
 }
 
 static void loconet_test_run_until_write(LocoNetTest *test) {
-    const int writes = test->fake.writes;
+    const int packets = test->fake.packets;
     const int transmitted = test->transmitted;
-    for (int i = 0; i < STEP_LIMIT && test->fake.writes == writes && test->transmitted == transmitted; i++) {
+    for (int i = 0; i < STEP_LIMIT && test->fake.packets == packets && test->transmitted == transmitted; i++) {
         test->fake.now = test->fake.wake;
         loconet_port_wake(&test->loconet);
     }
@@ -71,7 +71,7 @@ static void loconet_test_feed(LocoNetTest *test, const uint8_t *bytes, const uin
 }
 
 static void loconet_test_echo(LocoNetTest *test) {
-    loconet_test_feed(test, test->fake.written.data, test->fake.written.size);
+    for (uint8_t i = 0; i < test->fake.written.size; i++) loconet_port_byte(&test->loconet, test->fake.written.data[i]);
 }
 
 static LocoNetMessageRaw sensor_report(void) {
@@ -144,7 +144,7 @@ static void loconet_sends_queued_messages_in_order(void) {
     loconet_test_echo(&test);
     loconet_test_run_until_write(&test);
     loconet_test_echo(&test);
-    TEST_ASSERT(test.fake.writes == 2 && test.transmitted == 2);
+    TEST_ASSERT(test.fake.packets == 2 && test.transmitted == 2);
     TEST_ASSERT(fixture_message_equals(&test.transmitted_messages[0], first.data, first.size));
     TEST_ASSERT(fixture_message_equals(&test.transmitted_messages[1], second.data, second.size));
     TEST_ASSERT(test.results[0] == LOCONET_TRANSMIT_OK && test.results[1] == LOCONET_TRANSMIT_OK);

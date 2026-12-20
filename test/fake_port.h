@@ -13,7 +13,7 @@ typedef struct FakePort {
     int64_t now;
     int64_t wake;
     bool space;
-    int writes;
+    int packets;
     LocoNetMessageRaw written;
     int64_t written_at;
     int breaks;

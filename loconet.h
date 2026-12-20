@@ -1287,9 +1287,12 @@ typedef struct LocoNetPort {
     void *ctx;
     /** @brief The time in microseconds from a clock that never goes backwards. */
     int64_t (*now_us)(void *ctx);
-    /** @brief Write bytes to the bus at once. */
+    /**
+     * @brief Write bytes to the bus at once. The core writes a packet one byte at a time, each after the previous
+     *        byte's echo matched, so a collision leaves nothing queued in the UART.
+     */
     void (*write)(void *ctx, const uint8_t *data, uint8_t size);
-    /** @brief Hold the line at space for @p duration_us, dropping any bytes still waiting to be written. */
+    /** @brief Hold the line at space for @p duration_us. */
     void (*send_break)(void *ctx, uint32_t duration_us);
     /** @brief Call the core's wake event at or after @p at_us. Replaces any wake already set. */
     void (*wake_at)(void *ctx, int64_t at_us);

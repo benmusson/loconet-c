@@ -9,12 +9,17 @@ static int64_t fake_now_us(void *ctx) {
     return fake->now;
 }
 
+static void fake_start_packet(FakePort *fake) {
+    fake->written.size = 0;
+    fake->written_at = fake->now;
+    fake->packets++;
+}
+
 static void fake_write(void *ctx, const uint8_t *data, const uint8_t size) {
     FakePort *const fake = ctx;
-    memcpy(fake->written.data, data, size);
-    fake->written.size = size;
-    fake->written_at = fake->now;
-    fake->writes++;
+    if (size > 0 && (data[0] & LOCONET_MASK_ANY_OPCODE)) fake_start_packet(fake);
+    memcpy(&fake->written.data[fake->written.size], data, size);
+    fake->written.size += size;
 }
 
 static void fake_send_break(void *ctx, const uint32_t duration_us) {

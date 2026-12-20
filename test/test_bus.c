@@ -36,8 +36,8 @@ static void bus_test_wake(BusTest *test) {
 }
 
 static void bus_test_run_until_write(BusTest *test) {
-    const int writes = test->fake.writes;
-    for (int i = 0; i < STEP_LIMIT && test->fake.writes == writes && !test->finished; i++) {
+    const int packets = test->fake.packets;
+    for (int i = 0; i < STEP_LIMIT && test->fake.packets == packets && !test->finished; i++) {
         bus_test_wake(test);
     }
 }
@@ -91,7 +91,7 @@ static void bus_waits_startup_before_transmitting(void) {
     bus_test_start(&test);
     TEST_ASSERT(loconet_bus_transmit(&test.bus, &test.packet));
     bus_test_run_until_write(&test);
-    TEST_ASSERT(test.fake.writes == 1);
+    TEST_ASSERT(test.fake.packets == 1);
     TEST_ASSERT(test.fake.written_at >= LOCONET_STARTUP_US);
 }
 
@@ -103,10 +103,10 @@ static void bus_waits_backoff_master_and_priority_delays(void) {
     loconet_bus_transmit(&test.bus, &test.packet);
     test.fake.now = last_space + DELAY_US(LOCONET_PRIORITY_BITS) - 1;
     TEST_ASSERT(!loconet_bus_wake(&test.bus, &test.result));
-    TEST_ASSERT(test.fake.writes == 0);
+    TEST_ASSERT(test.fake.packets == 0);
     bus_test_run_until_write(&test);
     TEST_ASSERT(test.fake.written_at == last_space + DELAY_US(LOCONET_PRIORITY_BITS));
-    TEST_ASSERT(fixture_message_equals(&test.fake.written, test.packet.data, test.packet.size));
+    TEST_ASSERT(fixture_message_equals(&test.fake.written, test.packet.data, 1));
 }
 
 static void bus_drops_priority_when_another_device_seizes(void) {
@@ -132,6 +132,26 @@ static void bus_reports_ok_when_echo_completes(void) {
     TEST_ASSERT(!loconet_bus_busy(&test.bus));
 }
 
+static void bus_writes_each_byte_after_its_echo(void) {
+    BusTest test;
+    bus_test_start_idle(&test);
+    loconet_bus_transmit(&test.bus, &test.packet);
+    bus_test_run_until_write(&test);
+    TEST_ASSERT(test.fake.written.size == 1);
+    bus_test_feed(&test, test.fake.written.data[0]);
+    TEST_ASSERT(test.fake.written.size == 2);
+    TEST_ASSERT(fixture_message_equals(&test.fake.written, test.packet.data, 2));
+}
+
+static void bus_writes_nothing_more_after_a_collision(void) {
+    BusTest test;
+    bus_test_start_idle(&test);
+    loconet_bus_transmit(&test.bus, &test.packet);
+    bus_test_run_until_write(&test);
+    bus_test_feed(&test, WRONG_BYTE);
+    TEST_ASSERT(test.fake.written.size == 1);
+}
+
 static void bus_breaks_on_collision_and_retries_at_same_priority(void) {
     BusTest test;
     bus_test_start_idle(&test);
@@ -142,7 +162,7 @@ static void bus_breaks_on_collision_and_retries_at_same_priority(void) {
     TEST_ASSERT(!test.finished);
     TEST_ASSERT(test.fake.breaks == 1 && test.fake.break_us == BREAK_US);
     bus_test_run_until_write(&test);
-    TEST_ASSERT(test.fake.writes == 2);
+    TEST_ASSERT(test.fake.packets == 2);
     TEST_ASSERT(test.fake.written_at == collided + BREAK_US + DELAY_US(LOCONET_PRIORITY_BITS));
 }
 
@@ -156,7 +176,7 @@ static void bus_gives_up_after_25_attempts_and_375_ms(void) {
         if (!test.finished) bus_test_feed(&test, WRONG_BYTE);
     }
     TEST_ASSERT(test.finished && test.result == LOCONET_TRANSMIT_BUS_BUSY);
-    TEST_ASSERT(test.fake.writes >= LOCONET_TRANSMIT_ATTEMPTS);
+    TEST_ASSERT(test.fake.packets >= LOCONET_TRANSMIT_ATTEMPTS);
     TEST_ASSERT(test.fake.now - started >= GIVE_UP_US);
 }
 
@@ -176,7 +196,7 @@ static void bus_gives_up_when_never_free(void) {
         }
     }
     TEST_ASSERT(test.finished && test.result == LOCONET_TRANSMIT_BUS_BUSY);
-    TEST_ASSERT(test.fake.writes == 0);
+    TEST_ASSERT(test.fake.packets == 0);
     TEST_ASSERT(test.fake.now - started >= GIVE_UP_US);
 }
 
@@ -200,7 +220,7 @@ static void bus_reports_disconnect_after_100_ms_at_space(void) {
     bus_test_run_until_finished(&test);
     TEST_ASSERT(test.finished && test.result == LOCONET_TRANSMIT_DISCONNECTED);
     TEST_ASSERT(test.fake.now - went_low >= LOCONET_DISCONNECT_US);
-    TEST_ASSERT(test.fake.writes == 0);
+    TEST_ASSERT(test.fake.packets == 0);
 }
 
 static void bus_waits_startup_after_line_returns(void) {
@@ -215,11 +235,11 @@ static void bus_waits_startup_after_line_returns(void) {
     const int64_t held_until = test.fake.now + 2 * LOCONET_STARTUP_US;
     for (int i = 0; i < STEP_LIMIT && test.fake.wake < held_until; i++) bus_test_wake(&test);
     TEST_ASSERT(test.fake.now >= held_until - LOCONET_STARTUP_US);
-    TEST_ASSERT(test.fake.writes == 0);
+    TEST_ASSERT(test.fake.packets == 0);
     test.fake.space = false;
     const int64_t returned = test.fake.now;
     bus_test_run_until_write(&test);
-    TEST_ASSERT(test.fake.writes == 1);
+    TEST_ASSERT(test.fake.packets == 1);
     TEST_ASSERT(test.fake.written_at >= returned + LOCONET_STARTUP_US);
 }
 
@@ -231,7 +251,7 @@ static void bus_counts_received_break_as_collision(void) {
     TEST_ASSERT(!loconet_bus_break(&test.bus, &test.result));
     TEST_ASSERT(test.fake.breaks == 0);
     bus_test_run_until_write(&test);
-    TEST_ASSERT(test.fake.writes == 2);
+    TEST_ASSERT(test.fake.packets == 2);
 }
 
 static void bus_holds_one_packet(void) {
@@ -261,6 +281,8 @@ static const Test tests[] = {
     {.name = "bus waits backoff, master and priority delays", .run = bus_waits_backoff_master_and_priority_delays},
     {.name = "bus drops priority when another device seizes", .run = bus_drops_priority_when_another_device_seizes},
     {.name = "bus reports OK when echo completes", .run = bus_reports_ok_when_echo_completes},
+    {.name = "bus writes each byte after its echo", .run = bus_writes_each_byte_after_its_echo},
+    {.name = "bus writes nothing more after a collision", .run = bus_writes_nothing_more_after_a_collision},
     {.name = "bus breaks on collision and retries at same priority",
      .run = bus_breaks_on_collision_and_retries_at_same_priority},
     {.name = "bus gives up after 25 attempts and 375 ms", .run = bus_gives_up_after_25_attempts_and_375_ms},

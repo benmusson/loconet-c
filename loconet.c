@@ -1344,13 +1344,17 @@ static bool bus_disconnected(const LocoNetBus *bus, const int64_t now) {
     return bus->low_seen && now - bus->low_since_us >= LOCONET_DISCONNECT_US;
 }
 
-static void bus_seize(LocoNetBus *bus, const int64_t now) {
-    const int64_t echo_bits = (int64_t)LOCONET_BYTE_BITS * (bus->packet.size + BUS_ECHO_SLACK_BYTES);
-    loconet_echo_expect(&bus->echo, &bus->packet);
-    bus->port->write(bus->port->ctx, bus->packet.data, bus->packet.size);
-    bus->phase = LOCONET_BUS_TRANSMITTING;
+static void bus_write_next(LocoNetBus *bus, const int64_t now) {
+    const int64_t echo_bits = (int64_t)LOCONET_BYTE_BITS * (1 + BUS_ECHO_SLACK_BYTES);
+    bus->port->write(bus->port->ctx, &bus->packet.data[bus->echo.matched], 1);
     bus->deadline_us = now + BUS_BITS_US(echo_bits);
     bus_wake_at(bus, bus->deadline_us);
+}
+
+static void bus_seize(LocoNetBus *bus, const int64_t now) {
+    loconet_echo_expect(&bus->echo, &bus->packet);
+    bus->phase = LOCONET_BUS_TRANSMITTING;
+    bus_write_next(bus, now);
 }
 
 static bool bus_retry(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
@@ -1463,6 +1467,7 @@ bool loconet_bus_byte(LocoNetBus *bus, const uint8_t byte, LocoNetTransmitResult
     const LocoNetEchoResult echo = loconet_echo_check(&bus->echo, byte);
     if (echo == LOCONET_ECHO_COMPLETE) return bus_finish(bus, LOCONET_TRANSMIT_OK, result);
     if (echo == LOCONET_ECHO_COLLISION) return bus_collide(bus, now);
+    if (echo == LOCONET_ECHO_MATCH) bus_write_next(bus, now);
     return false;
 }
 
