@@ -11,8 +11,8 @@ static const uint8_t dirf_slot_3_forward_f0_f2[] = {0xA1, 0x03, 0x32, 0x6F};
 static const uint8_t sound_slot_3_f5_f8[] = {0xA2, 0x03, 0x09, 0x57};
 static const uint8_t f912_slot_3_f12[] = {0xA3, 0x03, 0x08, 0x57};
 static const uint8_t loco_address_1234[] = {0xBF, 0x09, 0x52, 0x1B};
-static const uint8_t slot_5_read[] = {
-    0xE7, 0x0E, 0x05, 0x33, 0x52, 0x40, 0x31, 0x07, 0x00, 0x09, 0x09, 0x2C, 0x02, 0x2A};
+static const uint8_t slot_5_read[] =
+    {0xE7, 0x0E, 0x05, 0x33, 0x52, 0x40, 0x31, 0x07, 0x00, 0x09, 0x09, 0x2C, 0x02, 0x2A};
 static const uint8_t immediate_three_bytes[] = {0xED, 0x0B, 0x7F, 0x32, 0x25, 0x03, 0x3F, 0x3C, 0x00, 0x00, 0x71};
 
 static bool encoded_as(const bool encoded, const LocoNetMessageRaw *out, const uint8_t *bytes, const uint8_t size) {
@@ -71,7 +71,8 @@ static void loco_speed_round_trips(void) {
     const LocoNetMessageLocoSpeed speed = {.slot = 3, .speed = 0x40};
     LocoNetMessageLocoSpeed decoded;
     TEST_ASSERT(
-        encoded_as(loconet_message_loco_speed_encode(&speed, &out), &out, speed_slot_3, FIXTURE_SIZE(speed_slot_3)));
+        encoded_as(loconet_message_loco_speed_encode(&speed, &out), &out, speed_slot_3, FIXTURE_SIZE(speed_slot_3))
+    );
     TEST_ASSERT(loconet_message_loco_speed_decode(&out, &decoded));
     TEST_ASSERT(decoded.slot == 3 && decoded.speed == 0x40);
 }
@@ -86,13 +87,15 @@ static void loco_speed_rejects_out_of_range(void) {
 
 static void loco_dirf_uses_spec_bits(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageLocoDirf dirf = {
-        .slot = 3, .direction = LOCONET_DIRECTION_FORWARD, .functions = LOCONET_FUNCTION(0) | LOCONET_FUNCTION(2)};
+    const LocoNetMessageLocoDirf dirf =
+        {.slot = 3, .direction = LOCONET_DIRECTION_FORWARD, .functions = LOCONET_FUNCTION(0) | LOCONET_FUNCTION(2)};
     LocoNetMessageLocoDirf decoded;
-    TEST_ASSERT(encoded_as(loconet_message_loco_dirf_encode(&dirf, &out),
-                           &out,
-                           dirf_slot_3_forward_f0_f2,
-                           FIXTURE_SIZE(dirf_slot_3_forward_f0_f2)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_loco_dirf_encode(&dirf, &out),
+        &out,
+        dirf_slot_3_forward_f0_f2,
+        FIXTURE_SIZE(dirf_slot_3_forward_f0_f2)
+    ));
     TEST_ASSERT(loconet_message_loco_dirf_decode(&out, &decoded));
     TEST_ASSERT(decoded.slot == 3);
     TEST_ASSERT(decoded.direction == LOCONET_DIRECTION_FORWARD);
@@ -101,10 +104,10 @@ static void loco_dirf_uses_spec_bits(void) {
 
 static void loco_dirf_rejects_out_of_range(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageLocoDirf f5 = {
-        .slot = 3, .direction = LOCONET_DIRECTION_FORWARD, .functions = LOCONET_FUNCTION(5)};
-    const LocoNetMessageLocoDirf bad_direction = {
-        .slot = 3, .direction = (LocoNetDirection)ENUM_OUT_OF_RANGE, .functions = 0};
+    const LocoNetMessageLocoDirf f5 =
+        {.slot = 3, .direction = LOCONET_DIRECTION_FORWARD, .functions = LOCONET_FUNCTION(5)};
+    const LocoNetMessageLocoDirf bad_direction =
+        {.slot = 3, .direction = (LocoNetDirection)ENUM_OUT_OF_RANGE, .functions = 0};
     TEST_ASSERT(!loconet_message_loco_dirf_encode(&f5, &out));
     TEST_ASSERT(!loconet_message_loco_dirf_encode(&bad_direction, &out));
 }
@@ -115,7 +118,11 @@ static void loco_sound_uses_spec_bits(void) {
     LocoNetMessageLocoSound decoded;
     const LocoNetMessageLocoSound f4 = {.slot = 3, .functions = LOCONET_FUNCTION(4)};
     TEST_ASSERT(encoded_as(
-        loconet_message_loco_sound_encode(&sound, &out), &out, sound_slot_3_f5_f8, FIXTURE_SIZE(sound_slot_3_f5_f8)));
+        loconet_message_loco_sound_encode(&sound, &out),
+        &out,
+        sound_slot_3_f5_f8,
+        FIXTURE_SIZE(sound_slot_3_f5_f8)
+    ));
     TEST_ASSERT(loconet_message_loco_sound_decode(&out, &decoded));
     TEST_ASSERT(decoded.functions == (LOCONET_FUNCTION(5) | LOCONET_FUNCTION(8)));
     TEST_ASSERT(!loconet_message_loco_sound_encode(&f4, &out));
@@ -126,8 +133,9 @@ static void loco_f912_round_trips(void) {
     const LocoNetMessageLocoF912 f912 = {.slot = 3, .functions = LOCONET_FUNCTION(12)};
     LocoNetMessageLocoF912 decoded;
     const LocoNetMessageLocoF912 f13 = {.slot = 3, .functions = LOCONET_FUNCTION(13)};
-    TEST_ASSERT(encoded_as(
-        loconet_message_loco_f912_encode(&f912, &out), &out, f912_slot_3_f12, FIXTURE_SIZE(f912_slot_3_f12)));
+    TEST_ASSERT(
+        encoded_as(loconet_message_loco_f912_encode(&f912, &out), &out, f912_slot_3_f12, FIXTURE_SIZE(f912_slot_3_f12))
+    );
     TEST_ASSERT(loconet_message_loco_f912_decode(&out, &decoded));
     TEST_ASSERT(decoded.functions == LOCONET_FUNCTION(12));
     TEST_ASSERT(!loconet_message_loco_f912_encode(&f13, &out));
@@ -139,7 +147,11 @@ static void loco_address_carries_high_bits(void) {
     LocoNetMessageLocoAddress decoded;
     const LocoNetMessageLocoAddress too_high = {.address = LOCONET_LOCO_ADDRESS_MAX + 1};
     TEST_ASSERT(encoded_as(
-        loconet_message_loco_address_encode(&address, &out), &out, loco_address_1234, FIXTURE_SIZE(loco_address_1234)));
+        loconet_message_loco_address_encode(&address, &out),
+        &out,
+        loco_address_1234,
+        FIXTURE_SIZE(loco_address_1234)
+    ));
     TEST_ASSERT(loconet_message_loco_address_decode(&out, &decoded));
     TEST_ASSERT(decoded.address == 1234);
     TEST_ASSERT(!loconet_message_loco_address_encode(&too_high, &out));
@@ -189,10 +201,12 @@ static void slot_status_round_trips_every_field(void) {
     for (int activity = LOCONET_SLOT_ACTIVITY_FREE; activity <= LOCONET_SLOT_ACTIVITY_IN_USE; activity++) {
         for (int consist = LOCONET_SLOT_CONSIST_NONE; consist <= LOCONET_SLOT_CONSIST_MEMBER; consist++) {
             for (int steps = LOCONET_SPEED_STEPS_28; steps <= LOCONET_SPEED_STEPS_128; steps++) {
-                const LocoNetSlotStatus status = {.activity = (LocoNetSlotActivity)activity,
-                                                  .consist = (LocoNetSlotConsist)consist,
-                                                  .speed_steps = (LocoNetSpeedSteps)steps,
-                                                  .advanced_consisting = false};
+                const LocoNetSlotStatus status = {
+                    .activity = (LocoNetSlotActivity)activity,
+                    .consist = (LocoNetSlotConsist)consist,
+                    .speed_steps = (LocoNetSpeedSteps)steps,
+                    .advanced_consisting = false
+                };
                 all_round_trip = all_round_trip && slot_status_round_trips(status);
             }
         }
@@ -210,27 +224,39 @@ static void slot_status_round_trips_every_field(void) {
 
 static void slot_status_uses_spec_consist_bits(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSlotStatus top = {.slot = 5,
-                                          .status = {.activity = LOCONET_SLOT_ACTIVITY_FREE,
-                                                     .consist = LOCONET_SLOT_CONSIST_TOP,
-                                                     .speed_steps = LOCONET_SPEED_STEPS_28,
-                                                     .advanced_consisting = false}};
-    const LocoNetMessageSlotStatus member = {.slot = 5,
-                                             .status = {.activity = LOCONET_SLOT_ACTIVITY_FREE,
-                                                        .consist = LOCONET_SLOT_CONSIST_MEMBER,
-                                                        .speed_steps = LOCONET_SPEED_STEPS_28,
-                                                        .advanced_consisting = false}};
+    const LocoNetMessageSlotStatus top = {
+        .slot = 5,
+        .status = {
+            .activity = LOCONET_SLOT_ACTIVITY_FREE,
+            .consist = LOCONET_SLOT_CONSIST_TOP,
+            .speed_steps = LOCONET_SPEED_STEPS_28,
+            .advanced_consisting = false
+        }
+    };
+    const LocoNetMessageSlotStatus member = {
+        .slot = 5,
+        .status = {
+            .activity = LOCONET_SLOT_ACTIVITY_FREE,
+            .consist = LOCONET_SLOT_CONSIST_MEMBER,
+            .speed_steps = LOCONET_SPEED_STEPS_28,
+            .advanced_consisting = false
+        }
+    };
     TEST_ASSERT(loconet_message_slot_status_encode(&top, &out) && out.data[2] == LOCONET_MASK_STAT1_CONDN);
     TEST_ASSERT(loconet_message_slot_status_encode(&member, &out) && out.data[2] == LOCONET_MASK_STAT1_CONUP);
 }
 
 static void slot_status_rejects_advanced_consisting_with_14_steps(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSlotStatus status = {.slot = 5,
-                                             .status = {.activity = LOCONET_SLOT_ACTIVITY_IN_USE,
-                                                        .consist = LOCONET_SLOT_CONSIST_NONE,
-                                                        .speed_steps = LOCONET_SPEED_STEPS_14,
-                                                        .advanced_consisting = true}};
+    const LocoNetMessageSlotStatus status = {
+        .slot = 5,
+        .status = {
+            .activity = LOCONET_SLOT_ACTIVITY_IN_USE,
+            .consist = LOCONET_SLOT_CONSIST_NONE,
+            .speed_steps = LOCONET_SPEED_STEPS_14,
+            .advanced_consisting = true
+        }
+    };
     TEST_ASSERT(!loconet_message_slot_status_encode(&status, &out));
 }
 
@@ -239,7 +265,8 @@ static void slot_data_read_matches_spec_layout(void) {
     const LocoNetMessageSlotData data = slot_5();
     LocoNetMessageSlotData decoded;
     TEST_ASSERT(
-        encoded_as(loconet_message_slot_data_read_encode(&data, &out), &out, slot_5_read, FIXTURE_SIZE(slot_5_read)));
+        encoded_as(loconet_message_slot_data_read_encode(&data, &out), &out, slot_5_read, FIXTURE_SIZE(slot_5_read))
+    );
     TEST_ASSERT(loconet_message_slot_data_read_decode(&out, &decoded));
     TEST_ASSERT(slot_data_equal(&decoded, &data));
 }
@@ -295,10 +322,12 @@ static void immediate_packet_moves_bit_7_into_dhi(void) {
     LocoNetMessageRaw out;
     const LocoNetMessageImmediatePacket packet = {.packet = {0x83, 0x3F, 0xBC, 0, 0}, .size = 3, .repeat = 2};
     LocoNetMessageImmediatePacket decoded;
-    TEST_ASSERT(encoded_as(loconet_message_immediate_packet_encode(&packet, &out),
-                           &out,
-                           immediate_three_bytes,
-                           FIXTURE_SIZE(immediate_three_bytes)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_immediate_packet_encode(&packet, &out),
+        &out,
+        immediate_three_bytes,
+        FIXTURE_SIZE(immediate_three_bytes)
+    ));
     TEST_ASSERT(loconet_message_immediate_packet_decode(&out, &decoded));
     TEST_ASSERT(decoded.size == 3 && decoded.repeat == 2);
     TEST_ASSERT(decoded.packet[0] == 0x83 && decoded.packet[1] == 0x3F && decoded.packet[2] == 0xBC);
