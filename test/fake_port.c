@@ -45,16 +45,15 @@ static void fake_unlock(void *ctx) {
 }
 
 void fake_port_init(FakePort *fake) {
-    *fake = (FakePort){
-        .port = {
-            .ctx = fake,
-            .now_us = fake_now_us,
-            .write = fake_write,
-            .send_break = fake_send_break,
-            .wake_at = fake_wake_at,
-            .line_space = fake_line_space,
-            .lock = fake_lock,
-            .unlock = fake_unlock,
-        },
+    const LocoNetPort port = {
+        .ctx = fake,
+        .now_us = fake_now_us,
+        .write = fake_write,
+        .send_break = fake_send_break,
+        .wake_at = fake_wake_at,
+        .line_space = fake_line_space,
+        .lock = fake_lock,
+        .unlock = fake_unlock,
     };
+    *fake = (FakePort){.port = port};
 }

@@ -59,6 +59,16 @@ ctest --test-dir build --output-on-failure
 Warnings are errors when the library is built on its own. Set `LOCONET_STRICT=OFF` to relax
 that.
 
+## Formatting
+
+`.clang-format` holds the code style, and CI fails when a C file doesn't match it. CI uses
+clang-format 21.1.8; other versions can format the same code differently.
+
+```sh
+pip install clang-format==21.1.8
+git ls-files '*.c' '*.h' | xargs clang-format -i
+```
+
 ## Licence
 
 GPL-3.0-or-later. See [LICENSE](LICENSE).

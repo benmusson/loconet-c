@@ -110,15 +110,24 @@ typedef enum LocoNetOPCode {
     LOCONET_OPC_PEER_XFER = 0xE5,
     /** @brief Not in the LocoNet Personal Use Edition 1.0 specification. */
     LOCONET_OPC_ALM_READ = 0xE6,
-    /** @brief Same byte as LOCONET_OPC_ALM_READ; the bytes after the opcode tell them apart. Not in the specification. */
+    /**
+     * @brief Same byte as LOCONET_OPC_ALM_READ; the bytes after the opcode tell them apart. Not in the
+     *        specification.
+     */
     LOCONET_OPC_EXP_RD_SL_DATA = LOCONET_OPC_ALM_READ,
     LOCONET_OPC_SL_RD_DATA = 0xE7,
     LOCONET_OPC_IMM_PACKET = 0xED,
     /** @brief Not in the LocoNet Personal Use Edition 1.0 specification. */
     LOCONET_OPC_IMM_PACKET_2 = 0xEE,
-    /** @brief Same byte as LOCONET_OPC_IMM_PACKET_2; the bytes after the opcode tell them apart. Not in the specification. */
+    /**
+     * @brief Same byte as LOCONET_OPC_IMM_PACKET_2; the bytes after the opcode tell them apart. Not in the
+     *        specification.
+     */
     LOCONET_OPC_ALM_WRITE = LOCONET_OPC_IMM_PACKET_2,
-    /** @brief Same byte as LOCONET_OPC_IMM_PACKET_2; the bytes after the opcode tell them apart. Not in the specification. */
+    /**
+     * @brief Same byte as LOCONET_OPC_IMM_PACKET_2; the bytes after the opcode tell them apart. Not in the
+     *        specification.
+     */
     LOCONET_OPC_EXP_WR_SL_DATA = LOCONET_OPC_IMM_PACKET_2,
     LOCONET_OPC_WR_SL_DATA = 0xEF,
 } LocoNetOPCode;
@@ -1391,7 +1400,10 @@ bool loconet_bus_wake(LocoNetBus *bus, LocoNetTransmitResult *result);
 bool loconet_bus_cancel(LocoNetBus *bus);
 
 #ifndef LOCONET_SEND_QUEUE_SIZE
-/** @brief How many packets loconet_send() can hold, the one on the wire included. Define it before including loconet.h to change it. */
+/**
+ * @brief How many packets loconet_send() can hold, the one on the wire included. Define it before including
+ *        loconet.h to change it.
+ */
 #define LOCONET_SEND_QUEUE_SIZE 8
 #endif
 

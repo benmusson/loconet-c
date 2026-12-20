@@ -10,7 +10,8 @@
 #define BUSY_BUS_INTERVAL_US 1000
 #define WRONG_BYTE 0x00
 
-#define DELAY_US(priority_bits) (((int64_t)LOCONET_CD_BACKOFF_BITS + LOCONET_MASTER_DELAY_BITS + (priority_bits)) * LOCONET_BIT_US)
+#define DELAY_US(priority_bits)                                                                                        \
+    (((int64_t)LOCONET_CD_BACKOFF_BITS + LOCONET_MASTER_DELAY_BITS + (priority_bits)) * LOCONET_BIT_US)
 #define BREAK_US ((int64_t)LOCONET_BREAK_BITS * LOCONET_BIT_US)
 #define GIVE_UP_US ((int64_t)LOCONET_TRANSMIT_ATTEMPTS * LOCONET_ATTEMPT_US)
 
@@ -260,7 +261,8 @@ static const Test tests[] = {
     {.name = "bus waits backoff, master and priority delays", .run = bus_waits_backoff_master_and_priority_delays},
     {.name = "bus drops priority when another device seizes", .run = bus_drops_priority_when_another_device_seizes},
     {.name = "bus reports OK when echo completes", .run = bus_reports_ok_when_echo_completes},
-    {.name = "bus breaks on collision and retries at same priority", .run = bus_breaks_on_collision_and_retries_at_same_priority},
+    {.name = "bus breaks on collision and retries at same priority",
+     .run = bus_breaks_on_collision_and_retries_at_same_priority},
     {.name = "bus gives up after 25 attempts and 375 ms", .run = bus_gives_up_after_25_attempts_and_375_ms},
     {.name = "bus gives up when never free", .run = bus_gives_up_when_never_free},
     {.name = "bus reports no echo", .run = bus_reports_no_echo},

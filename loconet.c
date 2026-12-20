@@ -258,7 +258,8 @@ static bool codec_encode_two_byte(LocoNetMessageRaw *out, const LocoNetOPCode op
     return loconet_message_raw_seal(out);
 }
 
-static bool codec_encode_four_byte(LocoNetMessageRaw *out, const LocoNetOPCode opcode, const uint8_t arg1, const uint8_t arg2) {
+static bool codec_encode_four_byte(LocoNetMessageRaw *out, const LocoNetOPCode opcode, const uint8_t arg1,
+                                   const uint8_t arg2) {
     codec_begin(out, opcode);
     loconet_message_raw_add(out, arg1);
     loconet_message_raw_add(out, arg2);
@@ -356,7 +357,8 @@ static bool codec_switch_output_valid(const LocoNetSwitchOutput output) {
 }
 
 static LocoNetSwitchDirection codec_switch_direction(const uint8_t control) {
-    return codec_flag_set(control, LOCONET_MASK_SW_DIRECTION) ? LOCONET_SWITCH_DIRECTION_CLOSED : LOCONET_SWITCH_DIRECTION_THROWN;
+    return codec_flag_set(control, LOCONET_MASK_SW_DIRECTION) ? LOCONET_SWITCH_DIRECTION_CLOSED
+                                                              : LOCONET_SWITCH_DIRECTION_THROWN;
 }
 
 static LocoNetSwitchOutput codec_switch_output(const bool on) {
@@ -374,14 +376,16 @@ static uint8_t codec_switch_request_control(const LocoNetMessageSwitchRequest *i
          | codec_flag(in->output == LOCONET_SWITCH_OUTPUT_ON, LOCONET_MASK_SW_OUTPUT);
 }
 
-static bool codec_switch_request_encode(const LocoNetOPCode opcode, const LocoNetMessageSwitchRequest *in, LocoNetMessageRaw *out) {
+static bool codec_switch_request_encode(const LocoNetOPCode opcode, const LocoNetMessageSwitchRequest *in,
+                                        LocoNetMessageRaw *out) {
     if (!codec_switch_request_valid(in)) return false;
     const uint16_t index = codec_index(in->address);
     const uint8_t arg2 = codec_address_msb(index) | codec_switch_request_control(in);
     return codec_encode_four_byte(out, opcode, codec_address_lsb(index), arg2);
 }
 
-static bool codec_switch_request_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageSwitchRequest *out) {
+static bool codec_switch_request_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in,
+                                        LocoNetMessageSwitchRequest *out) {
     if (!codec_matches(in, opcode)) return false;
     *out = (LocoNetMessageSwitchRequest){
         .address = codec_address(in),
@@ -444,7 +448,8 @@ static uint8_t codec_input_control(const LocoNetInputSource source, const LocoNe
          | codec_flag(state == LOCONET_INPUT_STATE_ON, LOCONET_MASK_INPUT_STATE);
 }
 
-static bool codec_input_encode(const LocoNetOPCode opcode, const uint8_t form, const uint16_t address, const LocoNetInputSource source, const LocoNetInputState state, LocoNetMessageRaw *out) {
+static bool codec_input_encode(const LocoNetOPCode opcode, const uint8_t form, const uint16_t address,
+                               const LocoNetInputSource source, const LocoNetInputState state, LocoNetMessageRaw *out) {
     if (!codec_input_valid(address, source, state)) return false;
     const uint16_t index = codec_index(address);
     const uint8_t arg2 = form | codec_address_msb(index) | codec_input_control(source, state);
@@ -460,7 +465,8 @@ static bool codec_is_switch_output_report(const LocoNetMessageRaw *in) {
 }
 
 bool loconet_message_switch_input_report_encode(const LocoNetMessageSwitchInputReport *in, LocoNetMessageRaw *out) {
-    return codec_input_encode(LOCONET_OPC_SW_REP, LOCONET_MASK_SW_REPORT_INPUT, in->address, in->source, in->state, out);
+    return codec_input_encode(
+        LOCONET_OPC_SW_REP, LOCONET_MASK_SW_REPORT_INPUT, in->address, in->source, in->state, out);
 }
 
 bool loconet_message_switch_input_report_decode(const LocoNetMessageRaw *in, LocoNetMessageSwitchInputReport *out) {
@@ -499,7 +505,8 @@ bool loconet_message_switch_output_report_decode(const LocoNetMessageRaw *in, Lo
 }
 
 bool loconet_message_input_report_encode(const LocoNetMessageInputReport *in, LocoNetMessageRaw *out) {
-    return codec_input_encode(LOCONET_OPC_INPUT_REP, LOCONET_MASK_INPUT_CONTROL, in->address, in->source, in->state, out);
+    return codec_input_encode(
+        LOCONET_OPC_INPUT_REP, LOCONET_MASK_INPUT_CONTROL, in->address, in->source, in->state, out);
 }
 
 bool loconet_message_input_report_decode(const LocoNetMessageRaw *in, LocoNetMessageInputReport *out) {
@@ -556,7 +563,8 @@ static uint8_t codec_dirf_function_bits(const uint32_t functions) {
 }
 
 static uint8_t codec_dirf_byte(const LocoNetDirection direction, const uint32_t functions) {
-    return codec_flag(direction == LOCONET_DIRECTION_FORWARD, LOCONET_MASK_DIRF_DIRECTION) | codec_dirf_function_bits(functions);
+    return codec_flag(direction == LOCONET_DIRECTION_FORWARD, LOCONET_MASK_DIRF_DIRECTION)
+         | codec_dirf_function_bits(functions);
 }
 
 static uint32_t codec_dirf_functions(const uint8_t dirf) {
@@ -663,7 +671,8 @@ bool loconet_message_slot_data_request_decode(const LocoNetMessageRaw *in, LocoN
     return true;
 }
 
-static bool codec_slot_pair_encode(const LocoNetOPCode opcode, const uint8_t first, const uint8_t second, LocoNetMessageRaw *out) {
+static bool codec_slot_pair_encode(const LocoNetOPCode opcode, const uint8_t first, const uint8_t second,
+                                   LocoNetMessageRaw *out) {
     if (!codec_seven_bit(first) || !codec_seven_bit(second)) return false;
     return codec_encode_four_byte(out, opcode, first, second);
 }
@@ -678,7 +687,8 @@ bool loconet_message_move_slots_decode(const LocoNetMessageRaw *in, LocoNetMessa
     return true;
 }
 
-static bool codec_slot_link_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out) {
+static bool codec_slot_link_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in,
+                                   LocoNetMessageSlotLink *out) {
     if (!codec_matches(in, opcode)) return false;
     *out = (LocoNetMessageSlotLink){.slave = codec_arg1(in), .master = codec_arg2(in)};
     return true;
@@ -827,7 +837,8 @@ static LocoNetSlotStatus2 codec_slot_status2(const uint8_t ss2) {
     };
 }
 
-static bool codec_encode_slot_message(const LocoNetOPCode opcode, const uint8_t bytes[CODEC_SLOT_MESSAGE_LENGTH], LocoNetMessageRaw *out) {
+static bool codec_encode_slot_message(const LocoNetOPCode opcode, const uint8_t bytes[CODEC_SLOT_MESSAGE_LENGTH],
+                                      LocoNetMessageRaw *out) {
     codec_begin(out, opcode);
     loconet_message_raw_add(out, LOCONET_SLOT_DATA_SIZE);
     for (uint8_t i = CODEC_SLOT_DATA_SLOT; i < CODEC_SLOT_MESSAGE_LENGTH; i++) {
@@ -860,7 +871,8 @@ static bool codec_slot_data_valid(const LocoNetMessageSlotData *in) {
         && in->throttle_id <= LOCONET_THROTTLE_ID_MAX;
 }
 
-static bool codec_slot_data_encode(const LocoNetOPCode opcode, const LocoNetMessageSlotData *in, LocoNetMessageRaw *out) {
+static bool codec_slot_data_encode(const LocoNetOPCode opcode, const LocoNetMessageSlotData *in,
+                                   LocoNetMessageRaw *out) {
     uint8_t stat1;
     if (!codec_slot_data_valid(in) || !codec_stat1_byte(&in->status, &stat1)) return false;
     const uint8_t bytes[CODEC_SLOT_MESSAGE_LENGTH] = {
@@ -879,7 +891,8 @@ static bool codec_slot_data_encode(const LocoNetOPCode opcode, const LocoNetMess
     return codec_encode_slot_message(opcode, bytes, out);
 }
 
-static bool codec_slot_data_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageSlotData *out) {
+static bool codec_slot_data_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in,
+                                   LocoNetMessageSlotData *out) {
     const uint8_t *const data = in->data;
     LocoNetSlotStatus status;
     if (!codec_is_slot_message(in, opcode) || !codec_slot_has_loco_layout(data[CODEC_SLOT_DATA_SLOT])) return false;
@@ -890,7 +903,8 @@ static bool codec_slot_data_decode(const LocoNetOPCode opcode, const LocoNetMess
         .address = codec_join14(data[CODEC_SLOT_DATA_ADR], data[CODEC_SLOT_DATA_ADR2]),
         .speed = data[CODEC_SLOT_DATA_SPD],
         .direction = codec_direction(data[CODEC_SLOT_DATA_DIRF]),
-        .functions = codec_dirf_functions(data[CODEC_SLOT_DATA_DIRF]) | codec_sound_functions(data[CODEC_SLOT_DATA_SND]),
+        .functions =
+            codec_dirf_functions(data[CODEC_SLOT_DATA_DIRF]) | codec_sound_functions(data[CODEC_SLOT_DATA_SND]),
         .track = codec_track_status(data[CODEC_SLOT_DATA_TRK]),
         .status2 = codec_slot_status2(data[CODEC_SLOT_DATA_SS2]),
         .throttle_id = codec_join14(data[CODEC_SLOT_DATA_ID1], data[CODEC_SLOT_DATA_ID2]),
@@ -979,14 +993,16 @@ static bool codec_programmer_task_valid(const LocoNetMessageProgrammerTask *task
 }
 
 static uint8_t codec_cvh_byte(const uint16_t cv_index, const uint8_t data) {
-    const uint8_t cv9_cv8 = (uint8_t)((cv_index >> CODEC_CV_HIGH_SHIFT) << LOCONET_SHIFT_CVH_CV9_CV8) & LOCONET_MASK_CVH_CV9_CV8;
+    const uint8_t cv9_cv8 =
+        (uint8_t)((cv_index >> CODEC_CV_HIGH_SHIFT) << LOCONET_SHIFT_CVH_CV9_CV8) & LOCONET_MASK_CVH_CV9_CV8;
     return cv9_cv8
          | codec_flag((cv_index & CODEC_BYTE_BIT7) != 0, LOCONET_MASK_CVH_CV7)
          | codec_flag(codec_flag_set(data, CODEC_BYTE_BIT7), LOCONET_MASK_CVH_D7);
 }
 
 static uint16_t codec_cv(const uint8_t cvh, const uint8_t cvl) {
-    const uint16_t cv9_cv8 = (uint16_t)((cvh & LOCONET_MASK_CVH_CV9_CV8) >> LOCONET_SHIFT_CVH_CV9_CV8) << CODEC_CV_HIGH_SHIFT;
+    const uint16_t cv9_cv8 = (uint16_t)((cvh & LOCONET_MASK_CVH_CV9_CV8) >> LOCONET_SHIFT_CVH_CV9_CV8)
+                          << CODEC_CV_HIGH_SHIFT;
     const uint16_t cv7 = codec_flag_set(cvh, LOCONET_MASK_CVH_CV7) ? CODEC_BYTE_BIT7 : 0;
     return (uint16_t)(cv9_cv8 | cv7 | codec_low7(cvl)) + LOCONET_CV_MIN;
 }
@@ -1011,7 +1027,8 @@ static LocoNetProgrammerStatus codec_programmer_status(const uint8_t pstat) {
     };
 }
 
-static bool codec_programmer_encode(const LocoNetOPCode opcode, const LocoNetMessageProgrammerTask *task, const uint8_t pstat, LocoNetMessageRaw *out) {
+static bool codec_programmer_encode(const LocoNetOPCode opcode, const LocoNetMessageProgrammerTask *task,
+                                    const uint8_t pstat, LocoNetMessageRaw *out) {
     if (!codec_programmer_task_valid(task)) return false;
     const uint16_t cv_index = task->cv - LOCONET_CV_MIN;
     const uint8_t bytes[CODEC_SLOT_MESSAGE_LENGTH] = {
@@ -1028,7 +1045,8 @@ static bool codec_programmer_encode(const LocoNetOPCode opcode, const LocoNetMes
     return codec_encode_slot_message(opcode, bytes, out);
 }
 
-static bool codec_programmer_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageProgrammerTask *out) {
+static bool codec_programmer_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in,
+                                    LocoNetMessageProgrammerTask *out) {
     const uint8_t *const data = in->data;
     LocoNetProgrammerMode mode;
     if (!codec_is_slot_message_for(in, opcode, LOCONET_SLOT_PROGRAMMER)) return false;
@@ -1083,7 +1101,8 @@ static bool codec_fast_clock_valid(const LocoNetMessageFastClock *in) {
         && in->id <= LOCONET_THROTTLE_ID_MAX;
 }
 
-static bool codec_fast_clock_encode(const LocoNetOPCode opcode, const LocoNetMessageFastClock *in, LocoNetMessageRaw *out) {
+static bool codec_fast_clock_encode(const LocoNetOPCode opcode, const LocoNetMessageFastClock *in,
+                                    LocoNetMessageRaw *out) {
     if (!codec_fast_clock_valid(in)) return false;
     const uint8_t bytes[CODEC_SLOT_MESSAGE_LENGTH] = {
         [CODEC_FAST_CLOCK_SLOT] = LOCONET_SLOT_FAST_CLOCK,
@@ -1101,14 +1120,17 @@ static bool codec_fast_clock_encode(const LocoNetOPCode opcode, const LocoNetMes
     return codec_encode_slot_message(opcode, bytes, out);
 }
 
-static bool codec_fast_clock_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageFastClock *out) {
+static bool codec_fast_clock_decode(const LocoNetOPCode opcode, const LocoNetMessageRaw *in,
+                                    LocoNetMessageFastClock *out) {
     const uint8_t *const data = in->data;
     if (!codec_is_slot_message_for(in, opcode, LOCONET_SLOT_FAST_CLOCK)) return false;
     *out = (LocoNetMessageFastClock){
         .rate = data[CODEC_FAST_CLOCK_RATE],
         .fraction = codec_join14(data[CODEC_FAST_CLOCK_FRAC_MINSL], data[CODEC_FAST_CLOCK_FRAC_MINSH]),
-        .minutes = codec_count_up_value(data[CODEC_FAST_CLOCK_MINS], CODEC_FAST_CLOCK_MINUTES_BASE, LOCONET_FAST_CLOCK_MINUTES),
-        .hours = codec_count_up_value(data[CODEC_FAST_CLOCK_HRS], CODEC_FAST_CLOCK_HOURS_BASE, LOCONET_FAST_CLOCK_HOURS),
+        .minutes = codec_count_up_value(
+            data[CODEC_FAST_CLOCK_MINS], CODEC_FAST_CLOCK_MINUTES_BASE, LOCONET_FAST_CLOCK_MINUTES),
+        .hours =
+            codec_count_up_value(data[CODEC_FAST_CLOCK_HRS], CODEC_FAST_CLOCK_HOURS_BASE, LOCONET_FAST_CLOCK_HOURS),
         .days = data[CODEC_FAST_CLOCK_DAYS],
         .track = codec_track_status(data[CODEC_FAST_CLOCK_TRK]),
         .valid = codec_flag_set(data[CODEC_FAST_CLOCK_CLK_CNTRL], LOCONET_MASK_CLK_CNTRL_VALID),
@@ -1545,11 +1567,16 @@ static bool loconet_queue_pop(LocoNet *loconet, LocoNetMessageRaw *message) {
     return found;
 }
 
+static void loconet_notify_transmitted(const LocoNet *loconet, const LocoNetMessageRaw *message,
+                                       const LocoNetTransmitResult result) {
+    if (loconet->config.on_transmitted) loconet->config.on_transmitted(loconet->config.ctx, message, result);
+}
+
 static void loconet_report(LocoNet *loconet, const LocoNetTransmitResult result) {
     LocoNetMessageRaw message;
     if (!loconet_queue_pop(loconet, &message)) return;
     if (result == LOCONET_TRANSMIT_OK) loconet->stats.sent++;
-    if (loconet->config.on_transmitted) loconet->config.on_transmitted(loconet->config.ctx, &message, result);
+    loconet_notify_transmitted(loconet, &message, result);
 }
 
 static void loconet_pump(LocoNet *loconet) {
@@ -1611,7 +1638,7 @@ void loconet_port_attach(LocoNet *loconet, const LocoNetPort *port) {
 void loconet_port_detach(LocoNet *loconet) {
     LocoNetMessageRaw message;
     while (loconet_queue_pop(loconet, &message)) {
-        if (loconet->config.on_transmitted) loconet->config.on_transmitted(loconet->config.ctx, &message, LOCONET_TRANSMIT_CANCELLED);
+        loconet_notify_transmitted(loconet, &message, LOCONET_TRANSMIT_CANCELLED);
     }
     loconet->port = NULL;
 }

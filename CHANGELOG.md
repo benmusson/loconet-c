@@ -34,3 +34,4 @@
 - `loconet_message_raw_valid`, which checks a message's opcode, length, data bytes and checksum.
 - Ports must make `now_us` and `wake_at` safe to call from any task, because `loconet_send` calls
   them.
+- `.clang-format` and a CI job that fails when a C file isn't formatted with clang-format 21.1.8.
