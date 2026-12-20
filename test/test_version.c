@@ -10,7 +10,7 @@ static void version_matches_header(void) {
 }
 
 static const Test tests[] = {
-    {"matches header", version_matches_header},
+    {.name = "matches header", .run = version_matches_header},
 };
 
-const TestSuite version_tests = {"version", tests, TEST_COUNT(tests)};
+const TestSuite version_tests = {.name = "version", .tests = tests, .count = TEST_COUNT(tests)};

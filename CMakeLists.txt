@@ -45,6 +45,7 @@ if(LOCONET_BUILD_TESTS)
         test/test_opcode.c
         test/test_codec.c
         test/test_loco_slot.c
+        test/test_special_slots.c
     )
     target_link_libraries(loconet_tests PRIVATE loconet)
     set_target_properties(loconet_tests PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

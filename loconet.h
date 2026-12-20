@@ -878,7 +878,9 @@ bool loconet_message_slot_status_decode(const LocoNetMessageRaw *in, LocoNetMess
 /**
  * @brief A loco slot's data: OPC_SL_RD_DATA from the master, or OPC_WR_SL_DATA to it.
  *
- * Slots 0, 123 and 124 have their own layouts, so they are refused here.
+ * Slots 0, 123 and 124 have their own layouts, so they are refused here. Slot 124 is
+ * LocoNetMessageProgrammerTask and LocoNetMessageProgrammerReply; slot 123 is
+ * LocoNetMessageFastClock.
  */
 typedef struct LocoNetMessageSlotData {
     /** @brief 1 to 127, except LOCONET_SLOT_FAST_CLOCK and LOCONET_SLOT_PROGRAMMER. */
@@ -956,6 +958,226 @@ bool loconet_message_immediate_packet_encode(const LocoNetMessageImmediatePacket
  * @return false when the message isn't OPC_IMM_PACKET or its byte count is out of range.
  */
 bool loconet_message_immediate_packet_decode(const LocoNetMessageRaw *in, LocoNetMessageImmediatePacket *out);
+
+/** @brief Sets the function bits of a consist's uplinked slot: OPC_CONSIST_FUNC. */
+typedef struct LocoNetMessageConsistFunctions {
+    /** @brief The slot, in uplinked slot space. */
+    uint8_t slot;
+    /** @brief F0 to F4, as LOCONET_FUNCTION() bits. */
+    uint32_t functions;
+} LocoNetMessageConsistFunctions;
+
+/**
+ * @brief Encode OPC_CONSIST_FUNC.
+ * @param in  The functions.
+ * @param out Receives the message.
+ * @return false when the slot is over 127 or a function above F4 is set.
+ */
+bool loconet_message_consist_functions_encode(const LocoNetMessageConsistFunctions *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_CONSIST_FUNC.
+ * @param in  The message.
+ * @param out Receives the functions.
+ * @return false when the message isn't OPC_CONSIST_FUNC.
+ */
+bool loconet_message_consist_functions_decode(const LocoNetMessageRaw *in, LocoNetMessageConsistFunctions *out);
+
+/** @brief PCMD D6: 1 to write, 0 to read. */
+#define LOCONET_MASK_PCMD_WRITE 0x40
+/** @brief PCMD D5: 1 for a byte operation, 0 for a bit operation. */
+#define LOCONET_MASK_PCMD_BYTE 0x20
+/** @brief PCMD D4: TY1, the high programming type bit. */
+#define LOCONET_MASK_PCMD_TY1 0x10
+/** @brief PCMD D3: TY0, the low programming type bit. */
+#define LOCONET_MASK_PCMD_TY0 0x08
+/** @brief PCMD D2: 1 for operations mode on the main line, 0 for service mode. */
+#define LOCONET_MASK_PCMD_OPS 0x04
+/** @brief CVH D5..D4: CV9 and CV8. */
+#define LOCONET_MASK_CVH_CV9_CV8 0x30
+/** @brief Shift that moves CVH's CV9 and CV8 down to bits 1..0. */
+#define LOCONET_SHIFT_CVH_CV9_CV8 4
+/** @brief CVH D1: bit 7 of the data. */
+#define LOCONET_MASK_CVH_D7 0x02
+/** @brief CVH D0: CV7. */
+#define LOCONET_MASK_CVH_CV7 0x01
+/** @brief PSTAT D3: the user aborted the task. */
+#define LOCONET_MASK_PSTAT_ABORTED 0x08
+/** @brief PSTAT D2: no read compare acknowledgement from the decoder. */
+#define LOCONET_MASK_PSTAT_NO_READ_ACK 0x04
+/** @brief PSTAT D1: no write acknowledgement from the decoder. */
+#define LOCONET_MASK_PSTAT_NO_WRITE_ACK 0x02
+/** @brief PSTAT D0: the programming track is empty: no decoder detected. */
+#define LOCONET_MASK_PSTAT_NO_DECODER 0x01
+/** @brief The lowest CV number: the specification's 10-bit CV address of 0, plus one. */
+#define LOCONET_CV_MIN 1
+/** @brief The highest CV number: the specification's 10-bit CV address of 1023, plus one. */
+#define LOCONET_CV_MAX 1024
+
+/** @brief A programming task's type, from PCMD's byte, ops, TY1 and TY0 bits. */
+typedef enum LocoNetProgrammerMode {
+    /** @brief PCMD of 0: abort the current service mode task. */
+    LOCONET_PROGRAMMER_ABORT = 0,
+    /** @brief Paged mode byte read or write on the service track. */
+    LOCONET_PROGRAMMER_PAGED,
+    /** @brief Direct mode byte read or write on the service track. */
+    LOCONET_PROGRAMMER_DIRECT_BYTE,
+    /** @brief Direct mode bit read or write on the service track. */
+    LOCONET_PROGRAMMER_DIRECT_BIT,
+    /** @brief Physical register byte read or write on the service track. */
+    LOCONET_PROGRAMMER_PHYSICAL_REGISTER,
+    /** @brief Operations mode byte program on the main line, no feedback. */
+    LOCONET_PROGRAMMER_OPS_BYTE,
+    /** @brief Operations mode byte program on the main line, with feedback. */
+    LOCONET_PROGRAMMER_OPS_BYTE_FEEDBACK,
+    /** @brief Operations mode bit program on the main line, no feedback. */
+    LOCONET_PROGRAMMER_OPS_BIT,
+    /** @brief Operations mode bit program on the main line, with feedback. */
+    LOCONET_PROGRAMMER_OPS_BIT_FEEDBACK,
+} LocoNetProgrammerMode;
+
+/** @brief PCMD D6: whether a programming task reads or writes. */
+typedef enum LocoNetProgrammerOperation {
+    LOCONET_PROGRAMMER_READ = 0,
+    LOCONET_PROGRAMMER_WRITE = 1,
+} LocoNetProgrammerOperation;
+
+/** @brief How a programming task ended: the PSTAT byte. All false means it succeeded. */
+typedef struct LocoNetProgrammerStatus {
+    bool aborted;
+    bool no_read_ack;
+    bool no_write_ack;
+    bool no_decoder;
+} LocoNetProgrammerStatus;
+
+/**
+ * @brief A programming task: OPC_WR_SL_DATA to slot 124 starts it.
+ *
+ * The master answers with OPC_LONG_ACK at once, and with a LocoNetMessageProgrammerReply when
+ * the task ends.
+ */
+typedef struct LocoNetMessageProgrammerTask {
+    LocoNetProgrammerMode mode;
+    /** @brief Read or write. Ignored for LOCONET_PROGRAMMER_ABORT, which encodes as PCMD 0. */
+    LocoNetProgrammerOperation operation;
+    /** @brief HOPSA and LOPSA: the loco to program in operations mode, 0 in service mode. */
+    uint16_t address;
+    LocoNetTrackStatus track;
+    /** @brief LOCONET_CV_MIN to LOCONET_CV_MAX: the specification's 10-bit CV address, plus one. */
+    uint16_t cv;
+    /** @brief The byte to write, or to compare when reading. */
+    uint8_t data;
+} LocoNetMessageProgrammerTask;
+
+/** @brief The end of a programming task: OPC_SL_RD_DATA from slot 124. */
+typedef struct LocoNetMessageProgrammerReply {
+    /** @brief The task, echoed. When a read succeeds, data holds the value read. */
+    LocoNetMessageProgrammerTask task;
+    LocoNetProgrammerStatus status;
+} LocoNetMessageProgrammerReply;
+
+/**
+ * @brief Encode a programming task: OPC_WR_SL_DATA to slot 124.
+ * @param in  The task.
+ * @param out Receives the message.
+ * @return false when a value is out of range.
+ */
+bool loconet_message_programmer_task_encode(const LocoNetMessageProgrammerTask *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode a programming task.
+ * @param in  The message.
+ * @param out Receives the task.
+ * @return false when the message isn't OPC_WR_SL_DATA to slot 124 or its PCMD is undefined.
+ */
+bool loconet_message_programmer_task_decode(const LocoNetMessageRaw *in, LocoNetMessageProgrammerTask *out);
+
+/**
+ * @brief Encode a programming task's reply: OPC_SL_RD_DATA from slot 124.
+ * @param in  The reply.
+ * @param out Receives the message.
+ * @return false when a value is out of range.
+ */
+bool loconet_message_programmer_reply_encode(const LocoNetMessageProgrammerReply *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode a programming task's reply.
+ * @param in  The message.
+ * @param out Receives the reply.
+ * @return false when the message isn't OPC_SL_RD_DATA from slot 124 or its PCMD is undefined.
+ */
+bool loconet_message_programmer_reply_decode(const LocoNetMessageRaw *in, LocoNetMessageProgrammerReply *out);
+
+/** @brief CLK_CNTRL D6: 1 when the clock information is valid. */
+#define LOCONET_MASK_CLK_CNTRL_VALID 0x40
+/** @brief The highest fast clock rate: 127 to 1. */
+#define LOCONET_FAST_CLOCK_RATE_MAX 127
+/** @brief Minutes in a fast clock hour. */
+#define LOCONET_FAST_CLOCK_MINUTES 60
+/** @brief Hours in a fast clock day. */
+#define LOCONET_FAST_CLOCK_HOURS 24
+/** @brief The highest fast clock day count. */
+#define LOCONET_FAST_CLOCK_DAYS_MAX 127
+/** @brief The highest sub-minute counter value: 7 bits each in FRAC_MINSL and FRAC_MINSH. */
+#define LOCONET_FAST_CLOCK_FRACTION_MAX 16383
+
+/**
+ * @brief The system fast clock, held in slot 123.
+ *
+ * The specification gives the minutes byte as minutes "subtracted from 256", modulo 60, and the
+ * hours byte the same way with 24. A 7-bit byte can't hold that, so the library uses the reading
+ * command stations send: the byte counts up from (256 - 60) & 0x7F, so 0x44 is minute 0 and 0x7F
+ * is minute 59. Hours count up from (256 - 24) & 0x7F, so 0x68 is hour 0.
+ */
+typedef struct LocoNetMessageFastClock {
+    /** @brief 0 freezes the clock, 1 is real time, 10 is ten times faster, up to 127. */
+    uint8_t rate;
+    /** @brief FRAC_MINSL and FRAC_MINSH, a sub-minute counter. The specification says it isn't for external use. */
+    uint16_t fraction;
+    /** @brief 0 to 59. */
+    uint8_t minutes;
+    /** @brief 0 to 23. */
+    uint8_t hours;
+    /** @brief How many times the clock has passed midnight, 0 to 127. */
+    uint8_t days;
+    LocoNetTrackStatus track;
+    /** @brief CLK_CNTRL D6: the clock information is valid. When false, ignore the reply. */
+    bool valid;
+    /** @brief The device that last set the clock, 0 to LOCONET_THROTTLE_ID_MAX. 0 means none has. */
+    uint16_t id;
+} LocoNetMessageFastClock;
+
+/**
+ * @brief Encode the fast clock as OPC_SL_RD_DATA from slot 123.
+ * @param in  The clock.
+ * @param out Receives the message.
+ * @return false when a value is out of range.
+ */
+bool loconet_message_fast_clock_read_encode(const LocoNetMessageFastClock *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_SL_RD_DATA from slot 123.
+ * @param in  The message.
+ * @param out Receives the clock.
+ * @return false when the message isn't OPC_SL_RD_DATA from slot 123.
+ */
+bool loconet_message_fast_clock_read_decode(const LocoNetMessageRaw *in, LocoNetMessageFastClock *out);
+
+/**
+ * @brief Encode a fast clock setting: OPC_WR_SL_DATA to slot 123.
+ * @param in  The clock.
+ * @param out Receives the message.
+ * @return false when a value is out of range.
+ */
+bool loconet_message_fast_clock_write_encode(const LocoNetMessageFastClock *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_WR_SL_DATA to slot 123.
+ * @param in  The message.
+ * @param out Receives the clock.
+ * @return false when the message isn't OPC_WR_SL_DATA to slot 123.
+ */
+bool loconet_message_fast_clock_write_decode(const LocoNetMessageRaw *in, LocoNetMessageFastClock *out);
 
 #ifdef __cplusplus
 }

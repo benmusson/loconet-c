@@ -5,12 +5,12 @@
 #include "test.h"
 
 static void message_opcode_is_first_byte(void) {
-    LocoNetMessageRaw message = fixture_message(fixture_sensor_report, FIXTURE_SIZE(fixture_sensor_report));
+    const LocoNetMessageRaw message = fixture_message(fixture_sensor_report, FIXTURE_SIZE(fixture_sensor_report));
     TEST_ASSERT(loconet_message_raw_opcode(&message) == 0xB2);
 }
 
 static void message_opcode_of_empty_message_is_zero(void) {
-    LocoNetMessageRaw message = fixture_message(fixture_power_on, 0);
+    const LocoNetMessageRaw message = fixture_message(fixture_power_on, 0);
     TEST_ASSERT(loconet_message_raw_opcode(&message) == 0);
 }
 
@@ -26,8 +26,8 @@ static void message_length_of_data_byte_is_not_fixed(void) {
 }
 
 static void message_checksum_accepts_valid_packets(void) {
-    LocoNetMessageRaw power_on = fixture_message(fixture_power_on, FIXTURE_SIZE(fixture_power_on));
-    LocoNetMessageRaw sensor = fixture_message(fixture_sensor_report, FIXTURE_SIZE(fixture_sensor_report));
+    const LocoNetMessageRaw power_on = fixture_message(fixture_power_on, FIXTURE_SIZE(fixture_power_on));
+    const LocoNetMessageRaw sensor = fixture_message(fixture_sensor_report, FIXTURE_SIZE(fixture_sensor_report));
     TEST_ASSERT(loconet_message_raw_checksum_ok(&power_on));
     TEST_ASSERT(loconet_message_raw_checksum_ok(&sensor));
 }
@@ -40,8 +40,8 @@ static void message_checksum_rejects_corrupted_byte(void) {
 
 static void message_checksum_rejects_short_messages(void) {
     const uint8_t lone_checksum[] = {0xFF};
-    LocoNetMessageRaw empty = fixture_message(lone_checksum, 0);
-    LocoNetMessageRaw single = fixture_message(lone_checksum, FIXTURE_SIZE(lone_checksum));
+    const LocoNetMessageRaw empty = fixture_message(lone_checksum, 0);
+    const LocoNetMessageRaw single = fixture_message(lone_checksum, FIXTURE_SIZE(lone_checksum));
     TEST_ASSERT(!loconet_message_raw_checksum_ok(&empty));
     TEST_ASSERT(!loconet_message_raw_checksum_ok(&single));
 }
@@ -54,13 +54,13 @@ static void message_seal_appends_checksum(void) {
 
 static void message_seal_refuses_full_message(void) {
     LocoNetMessageRaw message = fixture_largest_message();
-    LocoNetMessageRaw before = message;
+    const LocoNetMessageRaw before = message;
     TEST_ASSERT(!loconet_message_raw_seal(&message));
     TEST_ASSERT(fixture_message_equals(&message, before.data, before.size));
 }
 
 static void message_add_appends_byte(void) {
-    LocoNetMessageRaw message = {{0}, 0};
+    LocoNetMessageRaw message = {.size = 0};
     TEST_ASSERT(loconet_message_raw_add(&message, fixture_power_on[0]));
     TEST_ASSERT(loconet_message_raw_add(&message, fixture_power_on[1]));
     TEST_ASSERT(fixture_message_equals(&message, fixture_power_on, FIXTURE_SIZE(fixture_power_on)));
@@ -73,24 +73,24 @@ static void message_add_refuses_full_message(void) {
 }
 
 static void message_largest_is_valid(void) {
-    LocoNetMessageRaw message = fixture_largest_message();
+    const LocoNetMessageRaw message = fixture_largest_message();
     TEST_ASSERT(message.size == LOCONET_MESSAGE_MAX_SIZE);
     TEST_ASSERT(loconet_message_raw_checksum_ok(&message));
 }
 
 static const Test tests[] = {
-    {"opcode is first byte", message_opcode_is_first_byte},
-    {"opcode of empty message is zero", message_opcode_of_empty_message_is_zero},
-    {"length comes from opcode bits", message_length_comes_from_opcode_bits},
-    {"length of data byte is not fixed", message_length_of_data_byte_is_not_fixed},
-    {"checksum accepts valid packets", message_checksum_accepts_valid_packets},
-    {"checksum rejects corrupted byte", message_checksum_rejects_corrupted_byte},
-    {"checksum rejects short messages", message_checksum_rejects_short_messages},
-    {"add appends byte", message_add_appends_byte},
-    {"add refuses full message", message_add_refuses_full_message},
-    {"seal appends checksum", message_seal_appends_checksum},
-    {"seal refuses full message", message_seal_refuses_full_message},
-    {"largest message is valid", message_largest_is_valid},
+    {.name = "opcode is first byte", .run = message_opcode_is_first_byte},
+    {.name = "opcode of empty message is zero", .run = message_opcode_of_empty_message_is_zero},
+    {.name = "length comes from opcode bits", .run = message_length_comes_from_opcode_bits},
+    {.name = "length of data byte is not fixed", .run = message_length_of_data_byte_is_not_fixed},
+    {.name = "checksum accepts valid packets", .run = message_checksum_accepts_valid_packets},
+    {.name = "checksum rejects corrupted byte", .run = message_checksum_rejects_corrupted_byte},
+    {.name = "checksum rejects short messages", .run = message_checksum_rejects_short_messages},
+    {.name = "add appends byte", .run = message_add_appends_byte},
+    {.name = "add refuses full message", .run = message_add_refuses_full_message},
+    {.name = "seal appends checksum", .run = message_seal_appends_checksum},
+    {.name = "seal refuses full message", .run = message_seal_refuses_full_message},
+    {.name = "largest message is valid", .run = message_largest_is_valid},
 };
 
-const TestSuite message_tests = {"message", tests, TEST_COUNT(tests)};
+const TestSuite message_tests = {.name = "message", .tests = tests, .count = TEST_COUNT(tests)};

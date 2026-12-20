@@ -17,3 +17,6 @@
   extension), slot messages (LOCO_ADR, RQ_SL_DATA, MOVE_SLOTS, LINK_SLOTS, UNLINK_SLOTS,
   SLOT_STAT1), slot data (SL_RD_DATA, WR_SL_DATA) and IMM_PACKET. Functions are a mask with bit n
   for Fn. Direction follows the specification: DIRF D5=1 is forward.
+- Encode and decode for CONSIST_FUNC, programming tasks and replies (slot 124) and the fast clock
+  (slot 123). CV numbers are the specification's 10-bit CV address plus one, 1 to 1024. Fast clock
+  minutes and hours count up from (256 - 60) and (256 - 24), the reading command stations send.

@@ -11,16 +11,16 @@ typedef struct TestTally {
 
 static int failed_assertions;
 
-void test_assert(bool passed, const char *expression, const char *file, int line) {
+void test_assert(const bool passed, const char *expression, const char *file, const int line) {
     if (passed) return;
     failed_assertions++;
     printf("  %s:%d: %s\n", file, line, expression);
 }
 
 static bool test_run(const TestSuite *suite, const Test *test) {
-    int failures_before = failed_assertions;
+    const int failures_before = failed_assertions;
     test->run();
-    bool passed = failed_assertions == failures_before;
+    const bool passed = failed_assertions == failures_before;
     printf("%s %s: %s\n", passed ? "PASS" : "FAIL", suite->name, test->name);
     return passed;
 }
@@ -32,8 +32,8 @@ static void test_run_suite(const TestSuite *suite, TestTally *tally) {
     }
 }
 
-int test_run_suites(const TestSuite *const *suites, int count) {
-    TestTally tally = {0, 0};
+int test_run_suites(const TestSuite *const *suites, const int count) {
+    TestTally tally = {.run = 0, .failed = 0};
     for (int i = 0; i < count; i++) {
         test_run_suite(suites[i], &tally);
     }

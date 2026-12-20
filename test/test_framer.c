@@ -1,7 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 
-#include <string.h>
-
 #include "fixtures.h"
 #include "loconet.h"
 #include "test.h"
@@ -15,29 +13,27 @@ typedef struct FramerRun {
     int dropped_count;
 } FramerRun;
 
-static void framer_run_record(FramerRun *run, LocoNetFramerResult result, const LocoNetMessageRaw *packet) {
+static void framer_run_record(FramerRun *run, const LocoNetFramerResult result, const LocoNetMessageRaw *packet) {
     if (result == LOCONET_FRAMER_DROPPED) run->dropped_count++;
     if (result != LOCONET_FRAMER_PACKET) return;
     if (run->packet_count < FRAMER_RUN_MAX_PACKETS) run->packets[run->packet_count] = *packet;
     run->packet_count++;
 }
 
-static void framer_run_feed(FramerRun *run, const uint8_t *bytes, int count) {
+static void framer_run_feed(FramerRun *run, const uint8_t *bytes, const int count) {
     for (int i = 0; i < count; i++) {
         LocoNetMessageRaw packet;
-        LocoNetFramerResult result = loconet_framer_push(&run->framer, bytes[i], &packet);
+        const LocoNetFramerResult result = loconet_framer_push(&run->framer, bytes[i], &packet);
         framer_run_record(run, result, &packet);
     }
 }
 
-static bool framer_run_packet_is(const FramerRun *run, int index, const uint8_t *bytes, uint8_t size) {
+static bool framer_run_packet_is(const FramerRun *run, const int index, const uint8_t *bytes, const uint8_t size) {
     return index < run->packet_count && fixture_message_equals(&run->packets[index], bytes, size);
 }
 
 static FramerRun framer_run_new(void) {
-    FramerRun run;
-    memset(&run, 0, sizeof run);
-    return run;
+    return (FramerRun){.packet_count = 0, .dropped_count = 0};
 }
 
 static void framer_frames_whole_packet(void) {
@@ -79,7 +75,7 @@ static void framer_frames_back_to_back_two_byte_packets(void) {
 }
 
 static void framer_frames_largest_packet(void) {
-    LocoNetMessageRaw largest = fixture_largest_message();
+    const LocoNetMessageRaw largest = fixture_largest_message();
     FramerRun run = framer_run_new();
     framer_run_feed(&run, largest.data, largest.size);
     TEST_ASSERT(run.packet_count == 1);
@@ -123,7 +119,7 @@ static void framer_reset_discards_partial_packet(void) {
 }
 
 static void framer_leaves_out_untouched_without_packet(void) {
-    LocoNetFramer framer = {{{0}, 0}, 0};
+    LocoNetFramer framer = {.expected = LOCONET_MESSAGE_LENGTH_NOT_FIXED};
     LocoNetMessageRaw out = fixture_message(fixture_power_off, FIXTURE_SIZE(fixture_power_off));
     loconet_framer_push(&framer, fixture_sensor_report[0], &out);
     loconet_framer_push(&framer, fixture_sensor_report[1], &out);
@@ -131,16 +127,16 @@ static void framer_leaves_out_untouched_without_packet(void) {
 }
 
 static const Test tests[] = {
-    {"frames whole packet", framer_frames_whole_packet},
-    {"frames split reads", framer_frames_split_reads},
-    {"frames merged reads", framer_frames_merged_reads},
-    {"frames back-to-back 2-byte packets", framer_frames_back_to_back_two_byte_packets},
-    {"frames largest packet", framer_frames_largest_packet},
-    {"drops bad length byte", framer_drops_bad_length_byte},
-    {"ignores noise before opcode", framer_ignores_noise_before_opcode},
-    {"drops packet interrupted by opcode", framer_drops_packet_interrupted_by_opcode},
-    {"reset discards partial packet", framer_reset_discards_partial_packet},
-    {"leaves out untouched without packet", framer_leaves_out_untouched_without_packet},
+    {.name = "frames whole packet", .run = framer_frames_whole_packet},
+    {.name = "frames split reads", .run = framer_frames_split_reads},
+    {.name = "frames merged reads", .run = framer_frames_merged_reads},
+    {.name = "frames back-to-back 2-byte packets", .run = framer_frames_back_to_back_two_byte_packets},
+    {.name = "frames largest packet", .run = framer_frames_largest_packet},
+    {.name = "drops bad length byte", .run = framer_drops_bad_length_byte},
+    {.name = "ignores noise before opcode", .run = framer_ignores_noise_before_opcode},
+    {.name = "drops packet interrupted by opcode", .run = framer_drops_packet_interrupted_by_opcode},
+    {.name = "reset discards partial packet", .run = framer_reset_discards_partial_packet},
+    {.name = "leaves out untouched without packet", .run = framer_leaves_out_untouched_without_packet},
 };
 
-const TestSuite framer_tests = {"framer", tests, TEST_COUNT(tests)};
+const TestSuite framer_tests = {.name = "framer", .tests = tests, .count = TEST_COUNT(tests)};
