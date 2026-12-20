@@ -160,15 +160,18 @@ static uint8_t codec_arg2(const LocoNetMessageRaw *in) {
     return in->data[2];
 }
 
-static bool codec_encode_two_byte(LocoNetMessageRaw *out, LocoNetOPCode opcode) {
+static void codec_begin(LocoNetMessageRaw *out, LocoNetOPCode opcode) {
     out->size = 0;
     loconet_message_raw_add(out, opcode);
+}
+
+static bool codec_encode_two_byte(LocoNetMessageRaw *out, LocoNetOPCode opcode) {
+    codec_begin(out, opcode);
     return loconet_message_raw_seal(out);
 }
 
 static bool codec_encode_four_byte(LocoNetMessageRaw *out, LocoNetOPCode opcode, uint8_t arg1, uint8_t arg2) {
-    out->size = 0;
-    loconet_message_raw_add(out, opcode);
+    codec_begin(out, opcode);
     loconet_message_raw_add(out, arg1);
     loconet_message_raw_add(out, arg2);
     return loconet_message_raw_seal(out);
@@ -410,5 +413,460 @@ bool loconet_message_long_ack_decode(const LocoNetMessageRaw *in, LocoNetMessage
     if (!codec_matches(in, LOCONET_OPC_LONG_ACK)) return false;
     out->opcode = codec_arg1(in) | LOCONET_MASK_ANY_OPCODE;
     out->response = codec_arg2(in);
+    return true;
+}
+
+#define CODEC_FUNCTIONS(first, count) ((((uint32_t)1 << (count)) - 1) << (first))
+#define CODEC_FUNCTIONS_F0_F4 CODEC_FUNCTIONS(0, 5)
+#define CODEC_FUNCTIONS_F0_F8 CODEC_FUNCTIONS(0, 9)
+#define CODEC_FUNCTIONS_F5_F8 CODEC_FUNCTIONS(5, 4)
+#define CODEC_FUNCTIONS_F9_F12 CODEC_FUNCTIONS(9, 4)
+#define CODEC_FIRST_DIRF_FUNCTION 1
+#define CODEC_FIRST_SOUND_FUNCTION 5
+#define CODEC_FIRST_F912_FUNCTION 9
+#define CODEC_IMM_PACKET_MIN_BYTES 1
+#define CODEC_IMM_BYTE_HIGH_BIT 0x80
+
+enum CodecSlotDataIndex {
+    CODEC_SLOT_DATA_SLOT = 2,
+    CODEC_SLOT_DATA_STAT1,
+    CODEC_SLOT_DATA_ADR,
+    CODEC_SLOT_DATA_SPD,
+    CODEC_SLOT_DATA_DIRF,
+    CODEC_SLOT_DATA_TRK,
+    CODEC_SLOT_DATA_SS2,
+    CODEC_SLOT_DATA_ADR2,
+    CODEC_SLOT_DATA_SND,
+    CODEC_SLOT_DATA_ID1,
+    CODEC_SLOT_DATA_ID2,
+};
+#define CODEC_IMM_PACKET_MARKER_INDEX 2
+#define CODEC_IMM_PACKET_REPS_INDEX 3
+#define CODEC_IMM_PACKET_DHI_INDEX 4
+#define CODEC_IMM_PACKET_FIRST_BYTE_INDEX 5
+
+static bool codec_seven_bit(uint16_t value) {
+    return value <= LOCONET_MASK_DATA;
+}
+
+static bool codec_matches_variable(const LocoNetMessageRaw *in, LocoNetOPCode opcode, uint8_t size) {
+    return in->size == size && loconet_message_raw_opcode(in) == opcode && codec_arg1(in) == size;
+}
+
+static uint8_t codec_low7(uint16_t value) {
+    return value & LOCONET_MASK_DATA;
+}
+
+static uint8_t codec_high7(uint16_t value) {
+    return (value >> LOCONET_SHIFT_DATA_HIGH) & LOCONET_MASK_DATA;
+}
+
+static uint16_t codec_join14(uint8_t low, uint8_t high) {
+    return (uint16_t)((high & LOCONET_MASK_DATA) << LOCONET_SHIFT_DATA_HIGH | (low & LOCONET_MASK_DATA));
+}
+
+static bool codec_functions_within(uint32_t functions, uint32_t allowed) {
+    return (functions & ~allowed) == 0;
+}
+
+static uint8_t codec_functions_to_bits(uint32_t functions, int first, uint8_t mask) {
+    return (uint8_t)(functions >> first) & mask;
+}
+
+static uint32_t codec_functions_from_bits(uint8_t byte, int first, uint8_t mask) {
+    return (uint32_t)(byte & mask) << first;
+}
+
+static bool codec_direction_valid(LocoNetDirection direction) {
+    return direction == LOCONET_DIRECTION_REVERSE || direction == LOCONET_DIRECTION_FORWARD;
+}
+
+static LocoNetDirection codec_direction(uint8_t dirf) {
+    return codec_flag_set(dirf, LOCONET_MASK_DIRF_DIRECTION) ? LOCONET_DIRECTION_FORWARD : LOCONET_DIRECTION_REVERSE;
+}
+
+static uint8_t codec_dirf_byte(LocoNetDirection direction, uint32_t functions) {
+    return codec_flag(direction == LOCONET_DIRECTION_FORWARD, LOCONET_MASK_DIRF_DIRECTION)
+         | codec_flag((functions & LOCONET_FUNCTION(0)) != 0, LOCONET_MASK_DIRF_F0)
+         | codec_functions_to_bits(functions, CODEC_FIRST_DIRF_FUNCTION, LOCONET_MASK_DIRF_F1_F4);
+}
+
+static uint32_t codec_dirf_functions(uint8_t dirf) {
+    uint32_t f0 = codec_flag_set(dirf, LOCONET_MASK_DIRF_F0) ? LOCONET_FUNCTION(0) : 0;
+    return f0 | codec_functions_from_bits(dirf, CODEC_FIRST_DIRF_FUNCTION, LOCONET_MASK_DIRF_F1_F4);
+}
+
+static uint8_t codec_sound_byte(uint32_t functions) {
+    return codec_functions_to_bits(functions, CODEC_FIRST_SOUND_FUNCTION, LOCONET_MASK_SND_F5_F8);
+}
+
+static uint32_t codec_sound_functions(uint8_t sound) {
+    return codec_functions_from_bits(sound, CODEC_FIRST_SOUND_FUNCTION, LOCONET_MASK_SND_F5_F8);
+}
+
+bool loconet_message_loco_speed_encode(const LocoNetMessageLocoSpeed *in, LocoNetMessageRaw *out) {
+    if (!codec_seven_bit(in->slot) || !codec_seven_bit(in->speed)) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_LOCO_SPD, in->slot, in->speed);
+}
+
+bool loconet_message_loco_speed_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoSpeed *out) {
+    if (!codec_matches(in, LOCONET_OPC_LOCO_SPD)) return false;
+    out->slot = codec_arg1(in);
+    out->speed = codec_arg2(in);
+    return true;
+}
+
+static bool codec_loco_dirf_valid(const LocoNetMessageLocoDirf *in) {
+    return codec_seven_bit(in->slot)
+        && codec_direction_valid(in->direction)
+        && codec_functions_within(in->functions, CODEC_FUNCTIONS_F0_F4);
+}
+
+bool loconet_message_loco_dirf_encode(const LocoNetMessageLocoDirf *in, LocoNetMessageRaw *out) {
+    if (!codec_loco_dirf_valid(in)) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_LOCO_DIRF, in->slot, codec_dirf_byte(in->direction, in->functions));
+}
+
+bool loconet_message_loco_dirf_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoDirf *out) {
+    if (!codec_matches(in, LOCONET_OPC_LOCO_DIRF)) return false;
+    out->slot = codec_arg1(in);
+    out->direction = codec_direction(codec_arg2(in));
+    out->functions = codec_dirf_functions(codec_arg2(in));
+    return true;
+}
+
+bool loconet_message_loco_sound_encode(const LocoNetMessageLocoSound *in, LocoNetMessageRaw *out) {
+    if (!codec_seven_bit(in->slot) || !codec_functions_within(in->functions, CODEC_FUNCTIONS_F5_F8)) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_LOCO_SND, in->slot, codec_sound_byte(in->functions));
+}
+
+bool loconet_message_loco_sound_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoSound *out) {
+    if (!codec_matches(in, LOCONET_OPC_LOCO_SND)) return false;
+    out->slot = codec_arg1(in);
+    out->functions = codec_sound_functions(codec_arg2(in));
+    return true;
+}
+
+bool loconet_message_loco_f912_encode(const LocoNetMessageLocoF912 *in, LocoNetMessageRaw *out) {
+    if (!codec_seven_bit(in->slot) || !codec_functions_within(in->functions, CODEC_FUNCTIONS_F9_F12)) return false;
+    uint8_t bits = codec_functions_to_bits(in->functions, CODEC_FIRST_F912_FUNCTION, LOCONET_MASK_F912_F9_F12);
+    return codec_encode_four_byte(out, LOCONET_OPC_LOCO_F912, in->slot, bits);
+}
+
+bool loconet_message_loco_f912_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoF912 *out) {
+    if (!codec_matches(in, LOCONET_OPC_LOCO_F912)) return false;
+    out->slot = codec_arg1(in);
+    out->functions = codec_functions_from_bits(codec_arg2(in), CODEC_FIRST_F912_FUNCTION, LOCONET_MASK_F912_F9_F12);
+    return true;
+}
+
+bool loconet_message_loco_address_encode(const LocoNetMessageLocoAddress *in, LocoNetMessageRaw *out) {
+    if (in->address > LOCONET_LOCO_ADDRESS_MAX) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_LOCO_ADR, codec_high7(in->address), codec_low7(in->address));
+}
+
+bool loconet_message_loco_address_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoAddress *out) {
+    if (!codec_matches(in, LOCONET_OPC_LOCO_ADR)) return false;
+    out->address = codec_join14(codec_arg2(in), codec_arg1(in));
+    return true;
+}
+
+bool loconet_message_slot_data_request_encode(const LocoNetMessageSlotDataRequest *in, LocoNetMessageRaw *out) {
+    if (!codec_seven_bit(in->slot)) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_RQ_SL_DATA, in->slot, 0);
+}
+
+bool loconet_message_slot_data_request_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotDataRequest *out) {
+    if (!codec_matches(in, LOCONET_OPC_RQ_SL_DATA)) return false;
+    out->slot = codec_arg1(in);
+    return true;
+}
+
+static bool codec_slot_pair_encode(LocoNetOPCode opcode, uint8_t first, uint8_t second, LocoNetMessageRaw *out) {
+    if (!codec_seven_bit(first) || !codec_seven_bit(second)) return false;
+    return codec_encode_four_byte(out, opcode, first, second);
+}
+
+bool loconet_message_move_slots_encode(const LocoNetMessageMoveSlots *in, LocoNetMessageRaw *out) {
+    return codec_slot_pair_encode(LOCONET_OPC_MOVE_SLOTS, in->source, in->destination, out);
+}
+
+bool loconet_message_move_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageMoveSlots *out) {
+    if (!codec_matches(in, LOCONET_OPC_MOVE_SLOTS)) return false;
+    out->source = codec_arg1(in);
+    out->destination = codec_arg2(in);
+    return true;
+}
+
+static bool codec_slot_link_decode(LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out) {
+    if (!codec_matches(in, opcode)) return false;
+    out->slave = codec_arg1(in);
+    out->master = codec_arg2(in);
+    return true;
+}
+
+bool loconet_message_link_slots_encode(const LocoNetMessageSlotLink *in, LocoNetMessageRaw *out) {
+    return codec_slot_pair_encode(LOCONET_OPC_LINK_SLOTS, in->slave, in->master, out);
+}
+
+bool loconet_message_link_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out) {
+    return codec_slot_link_decode(LOCONET_OPC_LINK_SLOTS, in, out);
+}
+
+bool loconet_message_unlink_slots_encode(const LocoNetMessageSlotLink *in, LocoNetMessageRaw *out) {
+    return codec_slot_pair_encode(LOCONET_OPC_UNLINK_SLOTS, in->slave, in->master, out);
+}
+
+bool loconet_message_unlink_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out) {
+    return codec_slot_link_decode(LOCONET_OPC_UNLINK_SLOTS, in, out);
+}
+
+typedef struct CodecDecoderType {
+    bool defined;
+    LocoNetSpeedSteps speed_steps;
+    bool advanced_consisting;
+} CodecDecoderType;
+
+static const CodecDecoderType codec_decoder_types[LOCONET_MASK_STAT1_DECODER_TYPE + 1] = {
+    {true, LOCONET_SPEED_STEPS_28, false},
+    {true, LOCONET_SPEED_STEPS_28_TRINARY, false},
+    {true, LOCONET_SPEED_STEPS_14, false},
+    {true, LOCONET_SPEED_STEPS_128, false},
+    {true, LOCONET_SPEED_STEPS_28, true},
+    {false, LOCONET_SPEED_STEPS_28, false},
+    {false, LOCONET_SPEED_STEPS_28, false},
+    {true, LOCONET_SPEED_STEPS_128, true},
+};
+
+static bool codec_decoder_type_is(const CodecDecoderType *type, const LocoNetSlotStatus *status) {
+    return type->defined
+        && type->speed_steps == status->speed_steps
+        && type->advanced_consisting == status->advanced_consisting;
+}
+
+static bool codec_decoder_type_code(const LocoNetSlotStatus *status, uint8_t *code) {
+    for (uint8_t i = 0; i <= LOCONET_MASK_STAT1_DECODER_TYPE; i++) {
+        if (!codec_decoder_type_is(&codec_decoder_types[i], status)) continue;
+        *code = i;
+        return true;
+    }
+    return false;
+}
+
+static bool codec_slot_activity_valid(LocoNetSlotActivity activity) {
+    return activity == LOCONET_SLOT_ACTIVITY_FREE
+        || activity == LOCONET_SLOT_ACTIVITY_COMMON
+        || activity == LOCONET_SLOT_ACTIVITY_IDLE
+        || activity == LOCONET_SLOT_ACTIVITY_IN_USE;
+}
+
+static bool codec_slot_consist_valid(LocoNetSlotConsist consist) {
+    return consist == LOCONET_SLOT_CONSIST_NONE
+        || consist == LOCONET_SLOT_CONSIST_TOP
+        || consist == LOCONET_SLOT_CONSIST_MID
+        || consist == LOCONET_SLOT_CONSIST_MEMBER;
+}
+
+static bool codec_linked_up(LocoNetSlotConsist consist) {
+    return consist == LOCONET_SLOT_CONSIST_MID || consist == LOCONET_SLOT_CONSIST_MEMBER;
+}
+
+static bool codec_linked_down(LocoNetSlotConsist consist) {
+    return consist == LOCONET_SLOT_CONSIST_MID || consist == LOCONET_SLOT_CONSIST_TOP;
+}
+
+static LocoNetSlotConsist codec_slot_consist(uint8_t stat1) {
+    bool up = codec_flag_set(stat1, LOCONET_MASK_STAT1_CONUP);
+    bool down = codec_flag_set(stat1, LOCONET_MASK_STAT1_CONDN);
+    if (up && down) return LOCONET_SLOT_CONSIST_MID;
+    if (down) return LOCONET_SLOT_CONSIST_TOP;
+    if (up) return LOCONET_SLOT_CONSIST_MEMBER;
+    return LOCONET_SLOT_CONSIST_NONE;
+}
+
+static bool codec_stat1_byte(const LocoNetSlotStatus *status, uint8_t *stat1) {
+    uint8_t decoder_type;
+    if (!codec_slot_activity_valid(status->activity) || !codec_slot_consist_valid(status->consist)) return false;
+    if (!codec_decoder_type_code(status, &decoder_type)) return false;
+    *stat1 = codec_flag(codec_linked_up(status->consist), LOCONET_MASK_STAT1_CONUP)
+           | (uint8_t)(status->activity << LOCONET_SHIFT_STAT1_ACTIVITY)
+           | codec_flag(codec_linked_down(status->consist), LOCONET_MASK_STAT1_CONDN)
+           | decoder_type;
+    return true;
+}
+
+static bool codec_slot_status(uint8_t stat1, LocoNetSlotStatus *out) {
+    const CodecDecoderType *type = &codec_decoder_types[stat1 & LOCONET_MASK_STAT1_DECODER_TYPE];
+    if (!type->defined) return false;
+    out->activity = (LocoNetSlotActivity)((stat1 & LOCONET_MASK_STAT1_ACTIVITY) >> LOCONET_SHIFT_STAT1_ACTIVITY);
+    out->consist = codec_slot_consist(stat1);
+    out->speed_steps = type->speed_steps;
+    out->advanced_consisting = type->advanced_consisting;
+    return true;
+}
+
+bool loconet_message_slot_status_encode(const LocoNetMessageSlotStatus *in, LocoNetMessageRaw *out) {
+    uint8_t stat1;
+    if (!codec_seven_bit(in->slot) || !codec_stat1_byte(&in->status, &stat1)) return false;
+    return codec_encode_four_byte(out, LOCONET_OPC_SLOT_STAT1, in->slot, stat1);
+}
+
+bool loconet_message_slot_status_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotStatus *out) {
+    if (!codec_matches(in, LOCONET_OPC_SLOT_STAT1)) return false;
+    out->slot = codec_arg1(in);
+    return codec_slot_status(codec_arg2(in), &out->status);
+}
+
+static uint8_t codec_track_byte(const LocoNetTrackStatus *track) {
+    return codec_flag(track->power, LOCONET_MASK_TRK_POWER)
+         | codec_flag(track->running, LOCONET_MASK_TRK_IDLE)
+         | codec_flag(track->loconet_1_1, LOCONET_MASK_TRK_MLOK1)
+         | codec_flag(track->programming_busy, LOCONET_MASK_TRK_PROG_BUSY);
+}
+
+static LocoNetTrackStatus codec_track_status(uint8_t trk) {
+    LocoNetTrackStatus track;
+    track.power = codec_flag_set(trk, LOCONET_MASK_TRK_POWER);
+    track.running = codec_flag_set(trk, LOCONET_MASK_TRK_IDLE);
+    track.loconet_1_1 = codec_flag_set(trk, LOCONET_MASK_TRK_MLOK1);
+    track.programming_busy = codec_flag_set(trk, LOCONET_MASK_TRK_PROG_BUSY);
+    return track;
+}
+
+static uint8_t codec_status2_byte(const LocoNetSlotStatus2 *status2) {
+    return codec_flag(status2->expansion, LOCONET_MASK_SS2_EXPANSION)
+         | codec_flag(status2->not_id, LOCONET_MASK_SS2_NOT_ID)
+         | codec_flag(status2->advanced_consist_suppressed, LOCONET_MASK_SS2_ADVANCED_CONSIST_SUPPRESSED);
+}
+
+static LocoNetSlotStatus2 codec_slot_status2(uint8_t ss2) {
+    LocoNetSlotStatus2 status2;
+    status2.expansion = codec_flag_set(ss2, LOCONET_MASK_SS2_EXPANSION);
+    status2.not_id = codec_flag_set(ss2, LOCONET_MASK_SS2_NOT_ID);
+    status2.advanced_consist_suppressed = codec_flag_set(ss2, LOCONET_MASK_SS2_ADVANCED_CONSIST_SUPPRESSED);
+    return status2;
+}
+
+static bool codec_slot_has_loco_layout(uint8_t slot) {
+    return codec_seven_bit(slot)
+        && slot != LOCONET_SLOT_MASTER_CONFIG
+        && slot != LOCONET_SLOT_FAST_CLOCK
+        && slot != LOCONET_SLOT_PROGRAMMER;
+}
+
+static bool codec_slot_data_valid(const LocoNetMessageSlotData *in) {
+    return codec_slot_has_loco_layout(in->slot)
+        && in->address <= LOCONET_LOCO_ADDRESS_MAX
+        && codec_seven_bit(in->speed)
+        && codec_direction_valid(in->direction)
+        && codec_functions_within(in->functions, CODEC_FUNCTIONS_F0_F8)
+        && in->throttle_id <= LOCONET_THROTTLE_ID_MAX;
+}
+
+static bool codec_slot_data_encode(LocoNetOPCode opcode, const LocoNetMessageSlotData *in, LocoNetMessageRaw *out) {
+    uint8_t stat1;
+    if (!codec_slot_data_valid(in) || !codec_stat1_byte(&in->status, &stat1)) return false;
+    codec_begin(out, opcode);
+    loconet_message_raw_add(out, LOCONET_SLOT_DATA_SIZE);
+    loconet_message_raw_add(out, in->slot);
+    loconet_message_raw_add(out, stat1);
+    loconet_message_raw_add(out, codec_low7(in->address));
+    loconet_message_raw_add(out, in->speed);
+    loconet_message_raw_add(out, codec_dirf_byte(in->direction, in->functions));
+    loconet_message_raw_add(out, codec_track_byte(&in->track));
+    loconet_message_raw_add(out, codec_status2_byte(&in->status2));
+    loconet_message_raw_add(out, codec_high7(in->address));
+    loconet_message_raw_add(out, codec_sound_byte(in->functions));
+    loconet_message_raw_add(out, codec_low7(in->throttle_id));
+    loconet_message_raw_add(out, codec_high7(in->throttle_id));
+    return loconet_message_raw_seal(out);
+}
+
+static bool codec_slot_data_decode(LocoNetOPCode opcode, const LocoNetMessageRaw *in, LocoNetMessageSlotData *out) {
+    if (!codec_matches_variable(in, opcode, LOCONET_SLOT_DATA_SIZE)) return false;
+    const uint8_t *data = in->data;
+    if (!codec_slot_has_loco_layout(data[CODEC_SLOT_DATA_SLOT])) return false;
+    if (!codec_slot_status(data[CODEC_SLOT_DATA_STAT1], &out->status)) return false;
+    out->slot = data[CODEC_SLOT_DATA_SLOT];
+    out->address = codec_join14(data[CODEC_SLOT_DATA_ADR], data[CODEC_SLOT_DATA_ADR2]);
+    out->speed = data[CODEC_SLOT_DATA_SPD];
+    out->direction = codec_direction(data[CODEC_SLOT_DATA_DIRF]);
+    out->functions = codec_dirf_functions(data[CODEC_SLOT_DATA_DIRF]) | codec_sound_functions(data[CODEC_SLOT_DATA_SND]);
+    out->track = codec_track_status(data[CODEC_SLOT_DATA_TRK]);
+    out->status2 = codec_slot_status2(data[CODEC_SLOT_DATA_SS2]);
+    out->throttle_id = codec_join14(data[CODEC_SLOT_DATA_ID1], data[CODEC_SLOT_DATA_ID2]);
+    return true;
+}
+
+bool loconet_message_slot_data_read_encode(const LocoNetMessageSlotData *in, LocoNetMessageRaw *out) {
+    return codec_slot_data_encode(LOCONET_OPC_SL_RD_DATA, in, out);
+}
+
+bool loconet_message_slot_data_read_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotData *out) {
+    return codec_slot_data_decode(LOCONET_OPC_SL_RD_DATA, in, out);
+}
+
+bool loconet_message_slot_data_write_encode(const LocoNetMessageSlotData *in, LocoNetMessageRaw *out) {
+    return codec_slot_data_encode(LOCONET_OPC_WR_SL_DATA, in, out);
+}
+
+bool loconet_message_slot_data_write_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotData *out) {
+    return codec_slot_data_decode(LOCONET_OPC_WR_SL_DATA, in, out);
+}
+
+static bool codec_immediate_size_valid(uint8_t size) {
+    return size >= CODEC_IMM_PACKET_MIN_BYTES && size <= LOCONET_IMM_PACKET_MAX_BYTES;
+}
+
+static uint8_t codec_immediate_byte(const LocoNetMessageImmediatePacket *in, uint8_t index) {
+    return index < in->size ? in->packet[index] : 0;
+}
+
+static uint8_t codec_immediate_dhi(const LocoNetMessageImmediatePacket *in) {
+    uint8_t dhi = LOCONET_MASK_IMM_DHI_FIXED;
+    for (uint8_t i = 0; i < in->size; i++) {
+        dhi |= codec_flag(codec_flag_set(in->packet[i], CODEC_IMM_BYTE_HIGH_BIT), (uint8_t)(1 << i));
+    }
+    return dhi;
+}
+
+static uint8_t codec_immediate_reps(const LocoNetMessageImmediatePacket *in) {
+    return (uint8_t)(in->size << LOCONET_SHIFT_IMM_REPS_COUNT) | in->repeat;
+}
+
+bool loconet_message_immediate_packet_encode(const LocoNetMessageImmediatePacket *in, LocoNetMessageRaw *out) {
+    if (!codec_immediate_size_valid(in->size) || in->repeat > LOCONET_IMM_PACKET_MAX_REPEAT) return false;
+    codec_begin(out, LOCONET_OPC_IMM_PACKET);
+    loconet_message_raw_add(out, LOCONET_IMM_PACKET_SIZE);
+    loconet_message_raw_add(out, LOCONET_IMM_PACKET_MARKER);
+    loconet_message_raw_add(out, codec_immediate_reps(in));
+    loconet_message_raw_add(out, codec_immediate_dhi(in));
+    for (uint8_t i = 0; i < LOCONET_IMM_PACKET_MAX_BYTES; i++) {
+        loconet_message_raw_add(out, codec_immediate_byte(in, i) & LOCONET_MASK_DATA);
+    }
+    return loconet_message_raw_seal(out);
+}
+
+static bool codec_is_immediate_packet(const LocoNetMessageRaw *in) {
+    return codec_matches_variable(in, LOCONET_OPC_IMM_PACKET, LOCONET_IMM_PACKET_SIZE)
+        && in->data[CODEC_IMM_PACKET_MARKER_INDEX] == LOCONET_IMM_PACKET_MARKER;
+}
+
+static uint8_t codec_immediate_restore_bit7(uint8_t dhi, uint8_t index) {
+    return codec_flag(codec_flag_set(dhi, (uint8_t)(1 << index)), CODEC_IMM_BYTE_HIGH_BIT);
+}
+
+bool loconet_message_immediate_packet_decode(const LocoNetMessageRaw *in, LocoNetMessageImmediatePacket *out) {
+    if (!codec_is_immediate_packet(in)) return false;
+    uint8_t reps = in->data[CODEC_IMM_PACKET_REPS_INDEX];
+    uint8_t dhi = in->data[CODEC_IMM_PACKET_DHI_INDEX];
+    uint8_t size = (reps & LOCONET_MASK_IMM_REPS_COUNT) >> LOCONET_SHIFT_IMM_REPS_COUNT;
+    if (!codec_immediate_size_valid(size)) return false;
+    out->size = size;
+    out->repeat = reps & LOCONET_MASK_IMM_REPS_REPEAT;
+    for (uint8_t i = 0; i < LOCONET_IMM_PACKET_MAX_BYTES; i++) {
+        uint8_t im = in->data[CODEC_IMM_PACKET_FIRST_BYTE_INDEX + i];
+        out->packet[i] = i < size ? (uint8_t)(im | codec_immediate_restore_bit7(dhi, i)) : 0;
+    }
     return true;
 }

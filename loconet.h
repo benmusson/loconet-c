@@ -490,6 +490,473 @@ bool loconet_message_long_ack_encode(const LocoNetMessageLongAck *in, LocoNetMes
  */
 bool loconet_message_long_ack_decode(const LocoNetMessageRaw *in, LocoNetMessageLongAck *out);
 
+/** @brief The highest slot number: slots are 7-bit values. */
+#define LOCONET_SLOT_MAX 127
+/** @brief Slot 0: an OPC_SL_RD_DATA from it returns the master's configuration instead of loco data. */
+#define LOCONET_SLOT_MASTER_CONFIG 0
+/** @brief Slot 123 (0x7B): the fast clock, with its own layout. */
+#define LOCONET_SLOT_FAST_CLOCK 123
+/** @brief Slot 124 (0x7C): the programming track, with its own layout. */
+#define LOCONET_SLOT_PROGRAMMER 124
+
+/** @brief Speed 0, stopping with inertia. */
+#define LOCONET_SPEED_STOP 0
+/** @brief Speed 0, stopping at once. */
+#define LOCONET_SPEED_EMERGENCY_STOP 1
+/** @brief The highest speed. */
+#define LOCONET_SPEED_MAX 127
+
+/** @brief The highest loco address: 7 low bits in ADR and 7 high bits in ADR2. */
+#define LOCONET_LOCO_ADDRESS_MAX 16383
+/** @brief The highest throttle ID: 7 low bits in ID1 and 7 high bits in ID2. */
+#define LOCONET_THROTTLE_ID_MAX 16383
+/** @brief Shift that moves the high 7 bits of a 14-bit value above the low 7. */
+#define LOCONET_SHIFT_DATA_HIGH 7
+
+/** @brief The bit for function @p n in a functions mask: F0 is bit 0, F12 is bit 12. */
+#define LOCONET_FUNCTION(n) ((uint32_t)1 << (n))
+
+/** @brief DIRF D5 (SL_DIR): 1 for forward. */
+#define LOCONET_MASK_DIRF_DIRECTION 0x20
+/** @brief DIRF D4 (SL_F0): 1 when F0, the directional lighting, is on. */
+#define LOCONET_MASK_DIRF_F0 0x10
+/** @brief DIRF D3..D0: F4 to F1. */
+#define LOCONET_MASK_DIRF_F1_F4 0x0F
+/** @brief SND D3..D0: F8 to F5. */
+#define LOCONET_MASK_SND_F5_F8 0x0F
+/** @brief OPC_LOCO_F912 D3..D0: F12 to F9. Not in the specification. */
+#define LOCONET_MASK_F912_F9_F12 0x0F
+
+/** @brief STAT1 D6 (SL_CONUP): this slot is linked up to another slot in a consist. */
+#define LOCONET_MASK_STAT1_CONUP 0x40
+/** @brief STAT1 D5..D4 (SL_BUSY, SL_ACTIVE): the slot's activity. */
+#define LOCONET_MASK_STAT1_ACTIVITY 0x30
+/** @brief Shift that brings the STAT1 activity bits down to 0..3. */
+#define LOCONET_SHIFT_STAT1_ACTIVITY 4
+/** @brief STAT1 D3 (SL_CONDN): another slot is linked into this slot. */
+#define LOCONET_MASK_STAT1_CONDN 0x08
+/** @brief STAT1 D2..D0: the decoder type. */
+#define LOCONET_MASK_STAT1_DECODER_TYPE 0x07
+
+/** @brief TRK D0 (GTRK_POWER): 1 when DCC packets are on. */
+#define LOCONET_MASK_TRK_POWER 0x01
+/** @brief TRK D1 (GTRK_IDLE): 0 when the track is paused by an emergency stop broadcast. */
+#define LOCONET_MASK_TRK_IDLE 0x02
+/** @brief TRK D2 (GTRK_MLOK1): 1 when the master implements LocoNet 1.1. */
+#define LOCONET_MASK_TRK_MLOK1 0x04
+/** @brief TRK D3 (GTRK_PROG_BUSY): 1 when the programming track is busy. */
+#define LOCONET_MASK_TRK_PROG_BUSY 0x08
+
+/** @brief SS2 D3: 1 when ID1/ID2 hold an expansion, 0 when they hold an encoded alias. */
+#define LOCONET_MASK_SS2_EXPANSION 0x08
+/** @brief SS2 D2: 1 when the expansion in ID1/ID2 isn't an ID. */
+#define LOCONET_MASK_SS2_NOT_ID 0x04
+/** @brief SS2 D0: 1 when this slot has suppressed advanced consisting. */
+#define LOCONET_MASK_SS2_ADVANCED_CONSIST_SUPPRESSED 0x01
+
+/** @brief The count byte of OPC_SL_RD_DATA and OPC_WR_SL_DATA: the whole message is 14 bytes. */
+#define LOCONET_SLOT_DATA_SIZE 0x0E
+/** @brief The count byte of OPC_IMM_PACKET: the whole message is 11 bytes. */
+#define LOCONET_IMM_PACKET_SIZE 0x0B
+/** @brief The fixed third byte of OPC_IMM_PACKET. */
+#define LOCONET_IMM_PACKET_MARKER 0x7F
+/** @brief REPS D6..D4: the number of IM bytes. */
+#define LOCONET_MASK_IMM_REPS_COUNT 0x70
+/** @brief Shift that brings the REPS byte count down to 0..7. */
+#define LOCONET_SHIFT_IMM_REPS_COUNT 4
+/** @brief REPS D2..D0: the repeat count. */
+#define LOCONET_MASK_IMM_REPS_REPEAT 0x07
+/** @brief DHI D5: always 1. */
+#define LOCONET_MASK_IMM_DHI_FIXED 0x20
+/** @brief The most DCC bytes OPC_IMM_PACKET carries: IM1 to IM5. */
+#define LOCONET_IMM_PACKET_MAX_BYTES 5
+/** @brief The highest repeat count. */
+#define LOCONET_IMM_PACKET_MAX_REPEAT 7
+
+/** @brief Which way a loco is set to move. */
+typedef enum LocoNetDirection {
+    LOCONET_DIRECTION_REVERSE = 0,
+    LOCONET_DIRECTION_FORWARD = 1,
+} LocoNetDirection;
+
+/** @brief STAT1 SL_BUSY and SL_ACTIVE: whether a slot holds a loco and is refreshed. */
+typedef enum LocoNetSlotActivity {
+    /** @brief No valid data, not refreshed. */
+    LOCONET_SLOT_ACTIVITY_FREE = 0,
+    /** @brief Loco address in the slot, refreshed. */
+    LOCONET_SLOT_ACTIVITY_COMMON = 1,
+    /** @brief Loco address in the slot, not refreshed. */
+    LOCONET_SLOT_ACTIVITY_IDLE = 2,
+    /** @brief Loco address in the slot, refreshed. */
+    LOCONET_SLOT_ACTIVITY_IN_USE = 3,
+} LocoNetSlotActivity;
+
+/** @brief STAT1 SL_CONUP and SL_CONDN: a slot's place in a consist. */
+typedef enum LocoNetSlotConsist {
+    /** @brief Not in a consist. */
+    LOCONET_SLOT_CONSIST_NONE = 0,
+    /** @brief Top of a consist, linked downwards only. Its speed and direction drive the consist. */
+    LOCONET_SLOT_CONSIST_TOP,
+    /** @brief Middle of a consist, linked up and down. */
+    LOCONET_SLOT_CONSIST_MID,
+    /** @brief Member of a consist, linked upwards only. */
+    LOCONET_SLOT_CONSIST_MEMBER,
+} LocoNetSlotConsist;
+
+/** @brief The speed step mode in STAT1's decoder type. */
+typedef enum LocoNetSpeedSteps {
+    LOCONET_SPEED_STEPS_28 = 0,
+    /** @brief 28 steps, sent as trinary packets. */
+    LOCONET_SPEED_STEPS_28_TRINARY,
+    LOCONET_SPEED_STEPS_14,
+    LOCONET_SPEED_STEPS_128,
+} LocoNetSpeedSteps;
+
+/** @brief A slot's STAT1 byte. SL_SPURGE is internal to the master and never sent. */
+typedef struct LocoNetSlotStatus {
+    LocoNetSlotActivity activity;
+    LocoNetSlotConsist consist;
+    LocoNetSpeedSteps speed_steps;
+    /** @brief Advanced DCC consisting allowed. Only with 28 or 128 steps. */
+    bool advanced_consisting;
+} LocoNetSlotStatus;
+
+/** @brief The master's global track status: the TRK byte. */
+typedef struct LocoNetTrackStatus {
+    /** @brief DCC packets are on: global power up. */
+    bool power;
+    /** @brief The track runs: false while paused by an emergency stop broadcast. */
+    bool running;
+    /** @brief The master implements LocoNet 1.1. */
+    bool loconet_1_1;
+    /** @brief The programming track is busy. */
+    bool programming_busy;
+} LocoNetTrackStatus;
+
+/** @brief A slot's SS2 byte. */
+typedef struct LocoNetSlotStatus2 {
+    /** @brief ID1/ID2 hold an expansion rather than an encoded alias. */
+    bool expansion;
+    /** @brief The expansion in ID1/ID2 isn't an ID. */
+    bool not_id;
+    /** @brief Advanced consisting is suppressed for this slot. */
+    bool advanced_consist_suppressed;
+} LocoNetSlotStatus2;
+
+/** @brief Sets a slot's speed: OPC_LOCO_SPD. */
+typedef struct LocoNetMessageLocoSpeed {
+    uint8_t slot;
+    /** @brief LOCONET_SPEED_STOP, LOCONET_SPEED_EMERGENCY_STOP, or 2 to LOCONET_SPEED_MAX. */
+    uint8_t speed;
+} LocoNetMessageLocoSpeed;
+
+/**
+ * @brief Encode OPC_LOCO_SPD.
+ * @param in  The speed.
+ * @param out Receives the message.
+ * @return false when the slot or speed is over 127.
+ */
+bool loconet_message_loco_speed_encode(const LocoNetMessageLocoSpeed *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LOCO_SPD.
+ * @param in  The message.
+ * @param out Receives the speed.
+ * @return false when the message isn't OPC_LOCO_SPD.
+ */
+bool loconet_message_loco_speed_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoSpeed *out);
+
+/** @brief Sets a slot's direction and F0 to F4: OPC_LOCO_DIRF. */
+typedef struct LocoNetMessageLocoDirf {
+    uint8_t slot;
+    LocoNetDirection direction;
+    /** @brief F0 to F4, as LOCONET_FUNCTION() bits. */
+    uint32_t functions;
+} LocoNetMessageLocoDirf;
+
+/**
+ * @brief Encode OPC_LOCO_DIRF.
+ * @param in  The direction and functions.
+ * @param out Receives the message.
+ * @return false when the slot is over 127, the direction is out of range, or a function above F4
+ *         is set.
+ */
+bool loconet_message_loco_dirf_encode(const LocoNetMessageLocoDirf *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LOCO_DIRF.
+ * @param in  The message.
+ * @param out Receives the direction and functions.
+ * @return false when the message isn't OPC_LOCO_DIRF.
+ */
+bool loconet_message_loco_dirf_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoDirf *out);
+
+/** @brief Sets a slot's F5 to F8: OPC_LOCO_SND. */
+typedef struct LocoNetMessageLocoSound {
+    uint8_t slot;
+    /** @brief F5 to F8, as LOCONET_FUNCTION() bits. */
+    uint32_t functions;
+} LocoNetMessageLocoSound;
+
+/**
+ * @brief Encode OPC_LOCO_SND.
+ * @param in  The functions.
+ * @param out Receives the message.
+ * @return false when the slot is over 127 or a function outside F5 to F8 is set.
+ */
+bool loconet_message_loco_sound_encode(const LocoNetMessageLocoSound *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LOCO_SND.
+ * @param in  The message.
+ * @param out Receives the functions.
+ * @return false when the message isn't OPC_LOCO_SND.
+ */
+bool loconet_message_loco_sound_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoSound *out);
+
+/** @brief Sets a slot's F9 to F12: OPC_LOCO_F912. Not in the specification. */
+typedef struct LocoNetMessageLocoF912 {
+    uint8_t slot;
+    /** @brief F9 to F12, as LOCONET_FUNCTION() bits. */
+    uint32_t functions;
+} LocoNetMessageLocoF912;
+
+/**
+ * @brief Encode OPC_LOCO_F912.
+ * @param in  The functions.
+ * @param out Receives the message.
+ * @return false when the slot is over 127 or a function outside F9 to F12 is set.
+ */
+bool loconet_message_loco_f912_encode(const LocoNetMessageLocoF912 *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LOCO_F912.
+ * @param in  The message.
+ * @param out Receives the functions.
+ * @return false when the message isn't OPC_LOCO_F912.
+ */
+bool loconet_message_loco_f912_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoF912 *out);
+
+/**
+ * @brief Asks the master for a loco's slot: OPC_LOCO_ADR. The answer is OPC_SL_RD_DATA.
+ *
+ * The specification shows the first argument as 0, the high byte of a short address. The library
+ * carries the high 7 bits there, as in the slot's ADR2, so long addresses work too.
+ */
+typedef struct LocoNetMessageLocoAddress {
+    /** @brief 0 to LOCONET_LOCO_ADDRESS_MAX. */
+    uint16_t address;
+} LocoNetMessageLocoAddress;
+
+/**
+ * @brief Encode OPC_LOCO_ADR.
+ * @param in  The address.
+ * @param out Receives the message.
+ * @return false when the address is over LOCONET_LOCO_ADDRESS_MAX.
+ */
+bool loconet_message_loco_address_encode(const LocoNetMessageLocoAddress *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LOCO_ADR.
+ * @param in  The message.
+ * @param out Receives the address.
+ * @return false when the message isn't OPC_LOCO_ADR.
+ */
+bool loconet_message_loco_address_decode(const LocoNetMessageRaw *in, LocoNetMessageLocoAddress *out);
+
+/** @brief Asks for a slot's data: OPC_RQ_SL_DATA. The answer is OPC_SL_RD_DATA. */
+typedef struct LocoNetMessageSlotDataRequest {
+    uint8_t slot;
+} LocoNetMessageSlotDataRequest;
+
+/**
+ * @brief Encode OPC_RQ_SL_DATA.
+ * @param in  The request.
+ * @param out Receives the message.
+ * @return false when the slot is over 127.
+ */
+bool loconet_message_slot_data_request_encode(const LocoNetMessageSlotDataRequest *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_RQ_SL_DATA.
+ * @param in  The message.
+ * @param out Receives the request.
+ * @return false when the message isn't OPC_RQ_SL_DATA.
+ */
+bool loconet_message_slot_data_request_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotDataRequest *out);
+
+/**
+ * @brief Moves a slot's data to another slot: OPC_MOVE_SLOTS.
+ *
+ * A source of 0 is a dispatch get. A destination of 0 is a dispatch put. Equal source and
+ * destination mark the slot in use.
+ */
+typedef struct LocoNetMessageMoveSlots {
+    uint8_t source;
+    uint8_t destination;
+} LocoNetMessageMoveSlots;
+
+/**
+ * @brief Encode OPC_MOVE_SLOTS.
+ * @param in  The move.
+ * @param out Receives the message.
+ * @return false when a slot is over 127.
+ */
+bool loconet_message_move_slots_encode(const LocoNetMessageMoveSlots *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_MOVE_SLOTS.
+ * @param in  The message.
+ * @param out Receives the move.
+ * @return false when the message isn't OPC_MOVE_SLOTS.
+ */
+bool loconet_message_move_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageMoveSlots *out);
+
+/** @brief Links one slot to another in a consist: OPC_LINK_SLOTS, or unlinks them: OPC_UNLINK_SLOTS. */
+typedef struct LocoNetMessageSlotLink {
+    /** @brief SL1, the slot linked or unlinked. */
+    uint8_t slave;
+    /** @brief SL2, the slot it is linked to or unlinked from. */
+    uint8_t master;
+} LocoNetMessageSlotLink;
+
+/**
+ * @brief Encode OPC_LINK_SLOTS.
+ * @param in  The link.
+ * @param out Receives the message.
+ * @return false when a slot is over 127.
+ */
+bool loconet_message_link_slots_encode(const LocoNetMessageSlotLink *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_LINK_SLOTS.
+ * @param in  The message.
+ * @param out Receives the link.
+ * @return false when the message isn't OPC_LINK_SLOTS.
+ */
+bool loconet_message_link_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out);
+
+/**
+ * @brief Encode OPC_UNLINK_SLOTS.
+ * @param in  The link to remove.
+ * @param out Receives the message.
+ * @return false when a slot is over 127.
+ */
+bool loconet_message_unlink_slots_encode(const LocoNetMessageSlotLink *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_UNLINK_SLOTS.
+ * @param in  The message.
+ * @param out Receives the link to remove.
+ * @return false when the message isn't OPC_UNLINK_SLOTS.
+ */
+bool loconet_message_unlink_slots_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotLink *out);
+
+/** @brief Writes a slot's STAT1 byte: OPC_SLOT_STAT1. */
+typedef struct LocoNetMessageSlotStatus {
+    uint8_t slot;
+    LocoNetSlotStatus status;
+} LocoNetMessageSlotStatus;
+
+/**
+ * @brief Encode OPC_SLOT_STAT1.
+ * @param in  The status.
+ * @param out Receives the message.
+ * @return false when the slot is over 127, an enum value is out of range, or advanced
+ *         consisting is set with 14 steps or 28 trinary.
+ */
+bool loconet_message_slot_status_encode(const LocoNetMessageSlotStatus *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_SLOT_STAT1.
+ * @param in  The message.
+ * @param out Receives the status.
+ * @return false when the message isn't OPC_SLOT_STAT1 or its decoder type is reserved.
+ */
+bool loconet_message_slot_status_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotStatus *out);
+
+/**
+ * @brief A loco slot's data: OPC_SL_RD_DATA from the master, or OPC_WR_SL_DATA to it.
+ *
+ * Slots 0, 123 and 124 have their own layouts, so they are refused here.
+ */
+typedef struct LocoNetMessageSlotData {
+    /** @brief 1 to 127, except LOCONET_SLOT_FAST_CLOCK and LOCONET_SLOT_PROGRAMMER. */
+    uint8_t slot;
+    LocoNetSlotStatus status;
+    /** @brief 0 to LOCONET_LOCO_ADDRESS_MAX. ADR2 of 0 means a short address. */
+    uint16_t address;
+    /** @brief LOCONET_SPEED_STOP, LOCONET_SPEED_EMERGENCY_STOP, or 2 to LOCONET_SPEED_MAX. */
+    uint8_t speed;
+    LocoNetDirection direction;
+    /** @brief F0 to F8, as LOCONET_FUNCTION() bits. */
+    uint32_t functions;
+    LocoNetTrackStatus track;
+    LocoNetSlotStatus2 status2;
+    /** @brief The device using the slot, 0 to LOCONET_THROTTLE_ID_MAX. 0 means none. */
+    uint16_t throttle_id;
+} LocoNetMessageSlotData;
+
+/**
+ * @brief Encode OPC_SL_RD_DATA.
+ * @param in  The slot data.
+ * @param out Receives the message.
+ * @return false when a value is out of range or the slot has its own layout.
+ */
+bool loconet_message_slot_data_read_encode(const LocoNetMessageSlotData *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_SL_RD_DATA.
+ * @param in  The message.
+ * @param out Receives the slot data.
+ * @return false when the message isn't OPC_SL_RD_DATA, its slot has its own layout, or its
+ *         decoder type is reserved.
+ */
+bool loconet_message_slot_data_read_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotData *out);
+
+/**
+ * @brief Encode OPC_WR_SL_DATA.
+ * @param in  The slot data.
+ * @param out Receives the message.
+ * @return false when a value is out of range or the slot has its own layout.
+ */
+bool loconet_message_slot_data_write_encode(const LocoNetMessageSlotData *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_WR_SL_DATA.
+ * @param in  The message.
+ * @param out Receives the slot data.
+ * @return false when the message isn't OPC_WR_SL_DATA, its slot has its own layout, or its
+ *         decoder type is reserved.
+ */
+bool loconet_message_slot_data_write_decode(const LocoNetMessageRaw *in, LocoNetMessageSlotData *out);
+
+/** @brief Sends a DCC packet to the track at once: OPC_IMM_PACKET. */
+typedef struct LocoNetMessageImmediatePacket {
+    /** @brief The DCC packet's bytes, IM1 first. Only the first @ref size are used. */
+    uint8_t packet[LOCONET_IMM_PACKET_MAX_BYTES];
+    /** @brief 1 to LOCONET_IMM_PACKET_MAX_BYTES. */
+    uint8_t size;
+    /** @brief The repeat count, 0 to LOCONET_IMM_PACKET_MAX_REPEAT. */
+    uint8_t repeat;
+} LocoNetMessageImmediatePacket;
+
+/**
+ * @brief Encode OPC_IMM_PACKET. Bit 7 of each DCC byte moves into DHI, and DHI's D5 is set.
+ * @param in  The packet.
+ * @param out Receives the message.
+ * @return false when the size or repeat count is out of range.
+ */
+bool loconet_message_immediate_packet_encode(const LocoNetMessageImmediatePacket *in, LocoNetMessageRaw *out);
+
+/**
+ * @brief Decode OPC_IMM_PACKET.
+ * @param in  The message.
+ * @param out Receives the packet.
+ * @return false when the message isn't OPC_IMM_PACKET or its byte count is out of range.
+ */
+bool loconet_message_immediate_packet_decode(const LocoNetMessageRaw *in, LocoNetMessageImmediatePacket *out);
+
 #ifdef __cplusplus
 }
 #endif

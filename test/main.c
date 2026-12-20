@@ -8,6 +8,7 @@ static const TestSuite *const suites[] = {
     &framer_tests,
     &opcode_tests,
     &codec_tests,
+    &loco_slot_tests,
 };
 
 int main(void) {

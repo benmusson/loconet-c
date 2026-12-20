@@ -13,3 +13,7 @@
   A10..A0 plus one, 1 to 2048.
 - Fixes over the original library: the input report's I bit is the source and its L bit the
   state (the masks were swapped); DIR=1 decodes as closed; SW_STATE encodes its own opcode.
+- Encode and decode for loco messages (LOCO_SPD, LOCO_DIRF, LOCO_SND and the LOCO_F912
+  extension), slot messages (LOCO_ADR, RQ_SL_DATA, MOVE_SLOTS, LINK_SLOTS, UNLINK_SLOTS,
+  SLOT_STAT1), slot data (SL_RD_DATA, WR_SL_DATA) and IMM_PACKET. Functions are a mask with bit n
+  for Fn. Direction follows the specification: DIRF D5=1 is forward.

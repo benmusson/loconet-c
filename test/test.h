@@ -29,5 +29,6 @@ extern const TestSuite message_tests;
 extern const TestSuite framer_tests;
 extern const TestSuite opcode_tests;
 extern const TestSuite codec_tests;
+extern const TestSuite loco_slot_tests;
 
 #endif
