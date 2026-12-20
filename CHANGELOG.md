@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- API reference built with Doxygen and published to GitHub Pages.
+- API reference built with Doxygen, published to GitHub Pages from each release tag.
 
 ## 0.1.0 - 2026-12-20
 
