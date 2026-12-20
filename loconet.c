@@ -1172,3 +1172,278 @@ bool loconet_message_immediate_packet_decode(const LocoNetMessageRaw *in, LocoNe
     }
     return true;
 }
+
+static LocoNetEchoResult echo_finish(LocoNetEcho *echo, const LocoNetEchoResult result) {
+    loconet_echo_cancel(echo);
+    return result;
+}
+
+static bool echo_expecting(const LocoNetEcho *echo) {
+    return echo->matched < echo->expected.size;
+}
+
+void loconet_echo_expect(LocoNetEcho *echo, const LocoNetMessageRaw *message) {
+    *echo = (LocoNetEcho){.expected = *message, .matched = 0};
+}
+
+LocoNetEchoResult loconet_echo_check(LocoNetEcho *echo, const uint8_t byte) {
+    if (!echo_expecting(echo)) return LOCONET_ECHO_IDLE;
+    if (echo->expected.data[echo->matched] != byte) return echo_finish(echo, LOCONET_ECHO_COLLISION);
+    echo->matched++;
+    if (!echo_expecting(echo)) return echo_finish(echo, LOCONET_ECHO_COMPLETE);
+    return LOCONET_ECHO_MATCH;
+}
+
+void loconet_echo_cancel(LocoNetEcho *echo) {
+    echo->expected.size = 0;
+    echo->matched = 0;
+}
+
+#define BUS_BITS_US(bits) ((int64_t)(bits) * LOCONET_BIT_US)
+#define BUS_ECHO_SLACK_BYTES 2
+#define BUS_GIVE_UP_US ((int64_t)LOCONET_TRANSMIT_ATTEMPTS * LOCONET_ATTEMPT_US)
+#define BUS_STARTUP_POLL_US 10000
+
+typedef bool (*BusWakeHandler)(LocoNetBus *bus, int64_t now, LocoNetTransmitResult *result);
+
+static int64_t bus_now(const LocoNetBus *bus) {
+    return bus->port->now_us(bus->port->ctx);
+}
+
+static void bus_wake_at(const LocoNetBus *bus, const int64_t at_us) {
+    bus->port->wake_at(bus->port->ctx, at_us);
+}
+
+static bool bus_line_space(const LocoNetBus *bus) {
+    return bus->port->line_space(bus->port->ctx);
+}
+
+static void bus_enter_startup(LocoNetBus *bus, const int64_t now) {
+    bus->phase = LOCONET_BUS_STARTUP;
+    bus->deadline_us = now + LOCONET_STARTUP_US;
+    bus_wake_at(bus, bus->deadline_us);
+}
+
+static void bus_begin_attempts(LocoNetBus *bus, const int64_t now) {
+    bus->phase = LOCONET_BUS_WAITING;
+    bus->attempts = 0;
+    bus->priority_bits = LOCONET_PRIORITY_BITS;
+    bus->access_lost = false;
+    bus->low_seen = false;
+    bus->first_attempt_us = now;
+    bus->attempt_deadline_us = now + LOCONET_ATTEMPT_US;
+    bus_wake_at(bus, now);
+}
+
+static bool bus_finish(LocoNetBus *bus, const LocoNetTransmitResult outcome, LocoNetTransmitResult *result) {
+    loconet_echo_cancel(&bus->echo);
+    bus->holding = false;
+    bus->phase = LOCONET_BUS_IDLE;
+    *result = outcome;
+    return true;
+}
+
+static bool bus_disconnect(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    bus_finish(bus, LOCONET_TRANSMIT_DISCONNECTED, result);
+    bus_enter_startup(bus, now);
+    return true;
+}
+
+static int64_t bus_ready_us(const LocoNetBus *bus) {
+    const int delay_bits = LOCONET_CD_BACKOFF_BITS + LOCONET_MASTER_DELAY_BITS + bus->priority_bits;
+    return bus->last_space_us + BUS_BITS_US(delay_bits);
+}
+
+static bool bus_backoff_over(const LocoNetBus *bus, const int64_t now) {
+    return now - bus->last_space_us >= BUS_BITS_US(LOCONET_CD_BACKOFF_BITS);
+}
+
+static int64_t bus_next_check_us(const LocoNetBus *bus) {
+    const int64_t ready = bus_ready_us(bus);
+    return ready < bus->attempt_deadline_us ? ready : bus->attempt_deadline_us;
+}
+
+static bool bus_gave_up(const LocoNetBus *bus, const int64_t now) {
+    return bus->attempts >= LOCONET_TRANSMIT_ATTEMPTS && now - bus->first_attempt_us >= BUS_GIVE_UP_US;
+}
+
+static bool bus_count_attempt(LocoNetBus *bus, const int64_t now) {
+    bus->attempts++;
+    bus->attempt_deadline_us = now + LOCONET_ATTEMPT_US;
+    return bus_gave_up(bus, now);
+}
+
+static void bus_lose_access(LocoNetBus *bus) {
+    if (bus->access_lost) return;
+    bus->access_lost = true;
+    if (bus->priority_bits > 0) bus->priority_bits--;
+}
+
+static void bus_note_space(LocoNetBus *bus, const int64_t now) {
+    bus->last_space_us = now;
+    bus->low_seen = false;
+    if (bus->phase != LOCONET_BUS_WAITING) return;
+    bus_lose_access(bus);
+    bus_wake_at(bus, bus_next_check_us(bus));
+}
+
+static void bus_track_low(LocoNetBus *bus, const bool low, const int64_t now) {
+    if (!low) {
+        bus->low_seen = false;
+        return;
+    }
+    if (!bus->low_seen) bus->low_since_us = now;
+    bus->low_seen = true;
+    bus->last_space_us = now;
+}
+
+static bool bus_disconnected(const LocoNetBus *bus, const int64_t now) {
+    return bus->low_seen && now - bus->low_since_us >= LOCONET_DISCONNECT_US;
+}
+
+static void bus_seize(LocoNetBus *bus, const int64_t now) {
+    const int64_t echo_bits = (int64_t)LOCONET_BYTE_BITS * (bus->packet.size + BUS_ECHO_SLACK_BYTES);
+    loconet_echo_expect(&bus->echo, &bus->packet);
+    bus->port->write(bus->port->ctx, bus->packet.data, bus->packet.size);
+    bus->phase = LOCONET_BUS_TRANSMITTING;
+    bus->deadline_us = now + BUS_BITS_US(echo_bits);
+    bus_wake_at(bus, bus->deadline_us);
+}
+
+static bool bus_retry(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    bus->last_space_us = now;
+    bus->phase = LOCONET_BUS_WAITING;
+    if (bus_count_attempt(bus, now)) return bus_finish(bus, LOCONET_TRANSMIT_BUS_BUSY, result);
+    bus_wake_at(bus, bus_next_check_us(bus));
+    return false;
+}
+
+static bool bus_collide(LocoNetBus *bus, const int64_t now) {
+    loconet_echo_cancel(&bus->echo);
+    bus->port->send_break(bus->port->ctx, (uint32_t)BUS_BITS_US(LOCONET_BREAK_BITS));
+    bus->phase = LOCONET_BUS_BREAKING;
+    bus->deadline_us = now + BUS_BITS_US(LOCONET_BREAK_BITS);
+    bus_wake_at(bus, bus->deadline_us);
+    return false;
+}
+
+static bool bus_wake_startup(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    (void)result;
+    if (bus_line_space(bus)) {
+        bus->deadline_us = now + LOCONET_STARTUP_US;
+        bus_wake_at(bus, now + BUS_STARTUP_POLL_US);
+        return false;
+    }
+    if (now < bus->deadline_us) {
+        bus_wake_at(bus, bus->deadline_us);
+        return false;
+    }
+    bus->phase = LOCONET_BUS_IDLE;
+    if (bus->holding) bus_begin_attempts(bus, now);
+    return false;
+}
+
+static bool bus_wake_idle(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    (void)bus;
+    (void)now;
+    (void)result;
+    return false;
+}
+
+static bool bus_wake_waiting(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    const bool low = bus_line_space(bus);
+    bus_track_low(bus, low, now);
+    if (bus_disconnected(bus, now)) return bus_disconnect(bus, now, result);
+    if (bus_backoff_over(bus, now)) bus->access_lost = false;
+    if (!low && now >= bus_ready_us(bus)) {
+        bus_seize(bus, now);
+        return false;
+    }
+    if (now >= bus->attempt_deadline_us && bus_count_attempt(bus, now)) {
+        return bus_finish(bus, LOCONET_TRANSMIT_BUS_BUSY, result);
+    }
+    bus_wake_at(bus, bus_next_check_us(bus));
+    return false;
+}
+
+static bool bus_wake_transmitting(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    if (now < bus->deadline_us) {
+        bus_wake_at(bus, bus->deadline_us);
+        return false;
+    }
+    return bus_finish(bus, LOCONET_TRANSMIT_NO_ECHO, result);
+}
+
+static bool bus_wake_breaking(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    if (now < bus->deadline_us) {
+        bus_wake_at(bus, bus->deadline_us);
+        return false;
+    }
+    return bus_retry(bus, now, result);
+}
+
+static const BusWakeHandler bus_wake_handlers[] = {
+    [LOCONET_BUS_STARTUP] = bus_wake_startup,
+    [LOCONET_BUS_IDLE] = bus_wake_idle,
+    [LOCONET_BUS_WAITING] = bus_wake_waiting,
+    [LOCONET_BUS_TRANSMITTING] = bus_wake_transmitting,
+    [LOCONET_BUS_BREAKING] = bus_wake_breaking,
+};
+
+void loconet_bus_start(LocoNetBus *bus, const LocoNetPort *port) {
+    *bus = (LocoNetBus){.port = port, .phase = LOCONET_BUS_STARTUP};
+    const int64_t now = bus_now(bus);
+    bus->last_space_us = now;
+    bus_enter_startup(bus, now);
+}
+
+bool loconet_bus_busy(const LocoNetBus *bus) {
+    return bus->holding;
+}
+
+bool loconet_bus_transmit(LocoNetBus *bus, const LocoNetMessageRaw *message) {
+    if (bus->holding) return false;
+    bus->packet = *message;
+    bus->holding = true;
+    if (bus->phase == LOCONET_BUS_IDLE) bus_begin_attempts(bus, bus_now(bus));
+    return true;
+}
+
+bool loconet_bus_byte(LocoNetBus *bus, const uint8_t byte, LocoNetTransmitResult *result) {
+    const int64_t now = bus_now(bus);
+    if (bus->phase != LOCONET_BUS_TRANSMITTING) {
+        bus_note_space(bus, now);
+        return false;
+    }
+    bus->last_space_us = now;
+    const LocoNetEchoResult echo = loconet_echo_check(&bus->echo, byte);
+    if (echo == LOCONET_ECHO_COMPLETE) return bus_finish(bus, LOCONET_TRANSMIT_OK, result);
+    if (echo == LOCONET_ECHO_COLLISION) return bus_collide(bus, now);
+    return false;
+}
+
+void loconet_bus_line_active(LocoNetBus *bus) {
+    if (bus->phase == LOCONET_BUS_TRANSMITTING) return;
+    bus_note_space(bus, bus_now(bus));
+}
+
+bool loconet_bus_break(LocoNetBus *bus, LocoNetTransmitResult *result) {
+    const int64_t now = bus_now(bus);
+    if (bus->phase != LOCONET_BUS_TRANSMITTING) {
+        bus_note_space(bus, now);
+        return false;
+    }
+    loconet_echo_cancel(&bus->echo);
+    return bus_retry(bus, now, result);
+}
+
+bool loconet_bus_wake(LocoNetBus *bus, LocoNetTransmitResult *result) {
+    return bus_wake_handlers[bus->phase](bus, bus_now(bus), result);
+}
+
+bool loconet_bus_cancel(LocoNetBus *bus) {
+    if (!bus->holding || bus->phase == LOCONET_BUS_TRANSMITTING) return false;
+    bus->holding = false;
+    if (bus->phase != LOCONET_BUS_STARTUP) bus->phase = LOCONET_BUS_IDLE;
+    return true;
+}

@@ -20,3 +20,10 @@
 - Encode and decode for CONSIST_FUNC, programming tasks and replies (slot 124) and the fast clock
   (slot 123). CV numbers are the specification's 10-bit CV address plus one, 1 to 1024. Fast clock
   minutes and hours count up from (256 - 60) and (256 - 24), the reading command stations send.
+- `LocoNetEcho`, which compares bytes read back against the packet being sent without consuming
+  them.
+- `LocoNetPort`, the hooks a board provides, and `LocoNetBus`, which sends one packet at a time
+  following pages 3 to 5 of the specification: 250 ms start-up backoff, carrier detect backoff,
+  master and priority delays, priority drop when another device seizes the bus, 15-bit BREAK on a
+  collision, at least 25 attempts over at least 375 ms, no-echo timeout and disconnect after 100 ms
+  at space.

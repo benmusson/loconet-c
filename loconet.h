@@ -740,11 +740,11 @@ bool loconet_message_loco_f912_decode(const LocoNetMessageRaw *in, LocoNetMessag
 /**
  * @brief Asks the master for a loco's slot: OPC_LOCO_ADR. The answer is OPC_SL_RD_DATA.
  *
- * The specification shows the first argument as 0, the high byte of a short address. The library
- * carries the high 7 bits there, as in the slot's ADR2, so long addresses work too.
+ * The first argument is the address's high 7 bits and the second its low 7 bits. A high byte of
+ * 0 is a short address, and an address of 0 selects the analog loco.
  */
 typedef struct LocoNetMessageLocoAddress {
-    /** @brief 0 to LOCONET_LOCO_ADDRESS_MAX. */
+    /** @brief 0 to LOCONET_LOCO_ADDRESS_MAX. 0 is the analog loco. */
     uint16_t address;
 } LocoNetMessageLocoAddress;
 
@@ -1178,6 +1178,207 @@ bool loconet_message_fast_clock_write_encode(const LocoNetMessageFastClock *in, 
  * @return false when the message isn't OPC_WR_SL_DATA to slot 123.
  */
 bool loconet_message_fast_clock_write_decode(const LocoNetMessageRaw *in, LocoNetMessageFastClock *out);
+
+/**
+ * @brief Compares bytes read from the bus against the packet being transmitted.
+ *
+ * Zero-initialised means not transmitting. Fields are private.
+ */
+typedef struct LocoNetEcho {
+    LocoNetMessageRaw expected;
+    uint8_t matched;
+} LocoNetEcho;
+
+/** @brief The outcome of checking one byte against the expected echo. */
+typedef enum LocoNetEchoResult {
+    /** @brief No echo is expected. */
+    LOCONET_ECHO_IDLE = 0,
+    /** @brief The byte matched and more are expected. */
+    LOCONET_ECHO_MATCH,
+    /** @brief The byte matched and the whole packet has come back. */
+    LOCONET_ECHO_COMPLETE,
+    /** @brief The byte differs from the one sent: another device transmitted at the same time. */
+    LOCONET_ECHO_COLLISION,
+} LocoNetEchoResult;
+
+/**
+ * @brief Start expecting the echo of a packet. Call just before writing it to the bus.
+ * @param echo    The echo check.
+ * @param message The packet about to be written.
+ */
+void loconet_echo_expect(LocoNetEcho *echo, const LocoNetMessageRaw *message);
+
+/**
+ * @brief Check one byte read from the bus. The byte isn't consumed: pass it to the framer too.
+ * @param echo The echo check.
+ * @param byte The byte read from the bus.
+ * @return LOCONET_ECHO_IDLE when no echo is expected, LOCONET_ECHO_MATCH when the byte matched and
+ *         more are expected, LOCONET_ECHO_COMPLETE when the whole packet matched, or
+ *         LOCONET_ECHO_COLLISION on a mismatch. After COMPLETE or COLLISION the check is idle again.
+ */
+LocoNetEchoResult loconet_echo_check(LocoNetEcho *echo, uint8_t byte);
+
+/**
+ * @brief Stop expecting an echo, for example after a timeout.
+ * @param echo The echo check.
+ */
+void loconet_echo_cancel(LocoNetEcho *echo);
+
+/** @brief One bit time, in microseconds: 16.66 kbaud. */
+#define LOCONET_BIT_US 60
+/** @brief Bits in one byte on the wire: start, 8 data and stop. */
+#define LOCONET_BYTE_BITS 10
+/** @brief Carrier detect backoff: the line must be at mark this long after the last space. */
+#define LOCONET_CD_BACKOFF_BITS 20
+/** @brief The delay every device except the master adds after the carrier detect backoff. */
+#define LOCONET_MASTER_DELAY_BITS 6
+/** @brief The priority delay on the first attempt to send a packet. */
+#define LOCONET_PRIORITY_BITS 20
+/** @brief The length of the BREAK a transmitter sends after a collision. */
+#define LOCONET_BREAK_BITS 15
+/** @brief The fewest transmit attempts before a packet may fail. */
+#define LOCONET_TRANSMIT_ATTEMPTS 25
+/** @brief The shortest time each transmit attempt tries to get the bus. */
+#define LOCONET_ATTEMPT_US 15000
+/** @brief A line held at space longer than this means the device is disconnected. */
+#define LOCONET_DISCONNECT_US 100000
+/** @brief The wait after start-up or a disconnect before transmitting. */
+#define LOCONET_STARTUP_US 250000
+
+/** @brief What happened to a packet put on the wire. */
+typedef enum LocoNetTransmitResult {
+    /** @brief It went out on the bus and its echo matched. */
+    LOCONET_TRANSMIT_OK = 0,
+    /** @brief The bus stayed busy or kept colliding for every attempt. */
+    LOCONET_TRANSMIT_BUS_BUSY,
+    /** @brief Nothing, or only part of the packet, came back. Is the bus connected and powered? */
+    LOCONET_TRANSMIT_NO_ECHO,
+    /** @brief The line was held at space for over 100 ms. */
+    LOCONET_TRANSMIT_DISCONNECTED,
+    /** @brief The packet was dropped before it went out. */
+    LOCONET_TRANSMIT_CANCELLED,
+} LocoNetTransmitResult;
+
+/**
+ * @brief The hooks a board provides to the core.
+ *
+ * Every hook gets @ref ctx as its first argument.
+ */
+typedef struct LocoNetPort {
+    /** @brief Passed to every hook. */
+    void *ctx;
+    /** @brief The time in microseconds from a clock that never goes backwards. */
+    int64_t (*now_us)(void *ctx);
+    /** @brief Write bytes to the bus at once. */
+    void (*write)(void *ctx, const uint8_t *data, uint8_t size);
+    /** @brief Hold the line at space for @p duration_us, dropping any bytes still waiting to be written. */
+    void (*send_break)(void *ctx, uint32_t duration_us);
+    /** @brief Call the core's wake event at or after @p at_us. Replaces any wake already set. */
+    void (*wake_at)(void *ctx, int64_t at_us);
+    /** @brief Whether the line is at space (low) right now. */
+    bool (*line_space)(void *ctx);
+    /** @brief Take the lock that guards the send queue. May be NULL on single-threaded targets. */
+    void (*lock)(void *ctx);
+    /** @brief Release the lock that guards the send queue. May be NULL on single-threaded targets. */
+    void (*unlock)(void *ctx);
+} LocoNetPort;
+
+/** @brief Where a bus is in sending a packet. */
+typedef enum LocoNetBusPhase {
+    /** @brief Waiting out the start-up backoff. */
+    LOCONET_BUS_STARTUP = 0,
+    /** @brief No packet to send. */
+    LOCONET_BUS_IDLE,
+    /** @brief Waiting for the line to be free long enough to seize it. */
+    LOCONET_BUS_WAITING,
+    /** @brief The packet is written; checking its echo. */
+    LOCONET_BUS_TRANSMITTING,
+    /** @brief Sending a BREAK after a collision. */
+    LOCONET_BUS_BREAKING,
+} LocoNetBusPhase;
+
+/**
+ * @brief Bus access for one packet at a time, following LocoNet Personal Use Edition 1.0, pages 3
+ *        to 5.
+ *
+ * Start it with loconet_bus_start(). Fields are private.
+ */
+typedef struct LocoNetBus {
+    const LocoNetPort *port;
+    LocoNetBusPhase phase;
+    LocoNetEcho echo;
+    LocoNetMessageRaw packet;
+    bool holding;
+    bool access_lost;
+    bool low_seen;
+    uint8_t attempts;
+    uint8_t priority_bits;
+    int64_t last_space_us;
+    int64_t low_since_us;
+    int64_t deadline_us;
+    int64_t attempt_deadline_us;
+    int64_t first_attempt_us;
+} LocoNetBus;
+
+/**
+ * @brief Start the bus: wait LOCONET_STARTUP_US before the first transmission.
+ * @param bus  The bus.
+ * @param port The board's hooks. It must outlive the bus.
+ */
+void loconet_bus_start(LocoNetBus *bus, const LocoNetPort *port);
+
+/**
+ * @brief Whether the bus holds a packet it is still trying to send.
+ * @param bus The bus.
+ * @return true from loconet_bus_transmit() until a result is reported.
+ */
+bool loconet_bus_busy(const LocoNetBus *bus);
+
+/**
+ * @brief Hand the bus a packet to send. It is sent from a later wake, never from this call.
+ * @param bus     The bus.
+ * @param message The packet, checksum included.
+ * @return false when the bus already holds a packet.
+ */
+bool loconet_bus_transmit(LocoNetBus *bus, const LocoNetMessageRaw *message);
+
+/**
+ * @brief A byte arrived from the bus.
+ * @param bus    The bus.
+ * @param byte   The byte.
+ * @param result Receives the outcome when a transmission ended.
+ * @return true when a transmission ended with this byte.
+ */
+bool loconet_bus_byte(LocoNetBus *bus, uint8_t byte, LocoNetTransmitResult *result);
+
+/**
+ * @brief The line went to space: another device has started using it.
+ * @param bus The bus.
+ */
+void loconet_bus_line_active(LocoNetBus *bus);
+
+/**
+ * @brief A BREAK arrived from the bus.
+ * @param bus    The bus.
+ * @param result Receives the outcome when a transmission ended.
+ * @return true when a transmission ended with this BREAK.
+ */
+bool loconet_bus_break(LocoNetBus *bus, LocoNetTransmitResult *result);
+
+/**
+ * @brief The time set with the port's wake_at hook has come.
+ * @param bus    The bus.
+ * @param result Receives the outcome when a transmission ended.
+ * @return true when a transmission ended.
+ */
+bool loconet_bus_wake(LocoNetBus *bus, LocoNetTransmitResult *result);
+
+/**
+ * @brief Drop the packet the bus holds, unless it is on the wire.
+ * @param bus The bus.
+ * @return true when a packet was dropped. Its result is LOCONET_TRANSMIT_CANCELLED.
+ */
+bool loconet_bus_cancel(LocoNetBus *bus);
 
 #ifdef __cplusplus
 }

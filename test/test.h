@@ -31,5 +31,6 @@ extern const TestSuite opcode_tests;
 extern const TestSuite codec_tests;
 extern const TestSuite loco_slot_tests;
 extern const TestSuite special_slot_tests;
+extern const TestSuite bus_tests;
 
 #endif
