@@ -24,9 +24,9 @@ extern "C" {
 /** @brief Minor version of the library. */
 #define LOCONET_VERSION_MINOR 1
 /** @brief Patch version of the library. */
-#define LOCONET_VERSION_PATCH 0
+#define LOCONET_VERSION_PATCH 1
 /** @brief Version of the library as a "major.minor.patch" string. */
-#define LOCONET_VERSION "0.1.0"
+#define LOCONET_VERSION "0.1.1"
 
 /**
  * @brief The version of the compiled library.

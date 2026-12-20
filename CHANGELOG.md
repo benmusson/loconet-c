@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.1 - 2026-12-20
 
 - API reference built with Doxygen, published to GitHub Pages from each release tag.
 - The bus writes a packet one byte at a time, each after the previous byte's echo matched. A collision

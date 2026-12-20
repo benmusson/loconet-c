@@ -32,7 +32,7 @@ ESP-IDF project can depend on a tag through the component manager, in its `idf_c
 dependencies:
   loconet-c:
     git: https://github.com/benmusson/loconet-c.git
-    version: v0.1.0
+    version: v0.1.1
 ```
 
 An application sets up a `LocoNet` with its callbacks, attaches a board's port, and sends
