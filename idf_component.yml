@@ -1,0 +1,12 @@
+version: "0.1.0"
+description: Portable LocoNet wire format and transport in C99
+url: https://github.com/benmusson/loconet-c
+repository: https://github.com/benmusson/loconet-c.git
+issues: https://github.com/benmusson/loconet-c/issues
+license: GPL-3.0-or-later
+dependencies:
+  idf: ">=5.1"
+files:
+  exclude:
+    - ".github/**"
+    - "test/**"

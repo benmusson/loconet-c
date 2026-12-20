@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 - 2026-12-20
 
 - CMake builds for a PC and for ESP-IDF, a host test runner and CI.
 - `LocoNetMessageRaw`, with opcode length rules, checksum check and `loconet_message_raw_seal`.

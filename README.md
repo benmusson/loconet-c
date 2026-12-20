@@ -10,7 +10,7 @@ struct you own. It is one header and one source file, `loconet.h` and `loconet.c
 access comes from a port; the ESP32 port is
 [loconet-esp32](https://github.com/benmusson/loconet-esp32).
 
-The library is under development and has no stable API yet.
+Versions before 1.0 may change the API in any release. CHANGELOG.md lists each change.
 
 ## Using it
 
@@ -22,7 +22,15 @@ add_subdirectory(loconet-c)
 target_link_libraries(app PRIVATE loconet)
 ```
 
-When `ESP_PLATFORM` is set, `CMakeLists.txt` registers the library as an ESP-IDF component.
+When `ESP_PLATFORM` is set, `CMakeLists.txt` registers the library as an ESP-IDF component. An
+ESP-IDF project can depend on a tag through the component manager, in its `idf_component.yml`:
+
+```yaml
+dependencies:
+  loconet-c:
+    git: https://github.com/benmusson/loconet-c.git
+    version: v0.1.0
+```
 
 An application sets up a `LocoNet` with its callbacks, attaches a board's port, and sends
 messages built by the encoders:
