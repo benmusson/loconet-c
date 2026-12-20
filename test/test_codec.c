@@ -22,10 +22,12 @@ static bool encoded_as(const bool encoded, const LocoNetMessageRaw *out, const u
 static void codec_power_messages_round_trip(void) {
     LocoNetMessageRaw out;
     TEST_ASSERT(
-        encoded_as(loconet_message_power_on_encode(&out), &out, fixture_power_on, FIXTURE_SIZE(fixture_power_on)));
+        encoded_as(loconet_message_power_on_encode(&out), &out, fixture_power_on, FIXTURE_SIZE(fixture_power_on))
+    );
     TEST_ASSERT(loconet_message_power_on_decode(&out));
     TEST_ASSERT(
-        encoded_as(loconet_message_power_off_encode(&out), &out, fixture_power_off, FIXTURE_SIZE(fixture_power_off)));
+        encoded_as(loconet_message_power_off_encode(&out), &out, fixture_power_off, FIXTURE_SIZE(fixture_power_off))
+    );
     TEST_ASSERT(loconet_message_power_off_decode(&out));
     TEST_ASSERT(loconet_message_idle_encode(&out) && loconet_message_idle_decode(&out));
     TEST_ASSERT(loconet_message_busy_encode(&out) && loconet_message_busy_decode(&out));
@@ -39,18 +41,22 @@ static void codec_power_decode_rejects_other_opcode(void) {
 
 static void codec_switch_request_encodes_spec_bits(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSwitchRequest closed = {
-        .address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
-    const LocoNetMessageSwitchRequest thrown = {
-        .address = 2048, .direction = LOCONET_SWITCH_DIRECTION_THROWN, .output = LOCONET_SWITCH_OUTPUT_OFF};
-    TEST_ASSERT(encoded_as(loconet_message_switch_request_encode(&closed, &out),
-                           &out,
-                           switch_1_closed_on,
-                           FIXTURE_SIZE(switch_1_closed_on)));
-    TEST_ASSERT(encoded_as(loconet_message_switch_request_encode(&thrown, &out),
-                           &out,
-                           switch_2048_thrown_off,
-                           FIXTURE_SIZE(switch_2048_thrown_off)));
+    const LocoNetMessageSwitchRequest closed =
+        {.address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
+    const LocoNetMessageSwitchRequest thrown =
+        {.address = 2048, .direction = LOCONET_SWITCH_DIRECTION_THROWN, .output = LOCONET_SWITCH_OUTPUT_OFF};
+    TEST_ASSERT(encoded_as(
+        loconet_message_switch_request_encode(&closed, &out),
+        &out,
+        switch_1_closed_on,
+        FIXTURE_SIZE(switch_1_closed_on)
+    ));
+    TEST_ASSERT(encoded_as(
+        loconet_message_switch_request_encode(&thrown, &out),
+        &out,
+        switch_2048_thrown_off,
+        FIXTURE_SIZE(switch_2048_thrown_off)
+    ));
 }
 
 static void codec_switch_request_decodes_spec_bits(void) {
@@ -64,14 +70,14 @@ static void codec_switch_request_decodes_spec_bits(void) {
 
 static void codec_switch_request_rejects_out_of_range(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSwitchRequest zero = {
-        .address = 0, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
-    const LocoNetMessageSwitchRequest too_high = {
-        .address = 2049, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
-    const LocoNetMessageSwitchRequest bad_direction = {
-        .address = 1, .direction = (LocoNetSwitchDirection)ENUM_OUT_OF_RANGE, .output = LOCONET_SWITCH_OUTPUT_ON};
-    const LocoNetMessageSwitchRequest bad_output = {
-        .address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = (LocoNetSwitchOutput)ENUM_OUT_OF_RANGE};
+    const LocoNetMessageSwitchRequest zero =
+        {.address = 0, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
+    const LocoNetMessageSwitchRequest too_high =
+        {.address = 2049, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
+    const LocoNetMessageSwitchRequest bad_direction =
+        {.address = 1, .direction = (LocoNetSwitchDirection)ENUM_OUT_OF_RANGE, .output = LOCONET_SWITCH_OUTPUT_ON};
+    const LocoNetMessageSwitchRequest bad_output =
+        {.address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = (LocoNetSwitchOutput)ENUM_OUT_OF_RANGE};
     TEST_ASSERT(!loconet_message_switch_request_encode(&zero, &out));
     TEST_ASSERT(!loconet_message_switch_request_encode(&too_high, &out));
     TEST_ASSERT(!loconet_message_switch_request_encode(&bad_direction, &out));
@@ -80,8 +86,8 @@ static void codec_switch_request_rejects_out_of_range(void) {
 
 static void codec_switch_ack_uses_its_own_opcode(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSwitchRequest request = {
-        .address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
+    const LocoNetMessageSwitchRequest request =
+        {.address = 1, .direction = LOCONET_SWITCH_DIRECTION_CLOSED, .output = LOCONET_SWITCH_OUTPUT_ON};
     LocoNetMessageSwitchRequest decoded;
     TEST_ASSERT(loconet_message_switch_ack_encode(&request, &out));
     TEST_ASSERT(loconet_message_raw_opcode(&out) == LOCONET_OPC_SW_ACK);
@@ -94,23 +100,27 @@ static void codec_switch_state_request_round_trips(void) {
     LocoNetMessageRaw out;
     const LocoNetMessageSwitchStateRequest request = {.address = 6};
     LocoNetMessageSwitchStateRequest decoded;
-    TEST_ASSERT(encoded_as(loconet_message_switch_state_request_encode(&request, &out),
-                           &out,
-                           switch_state_6,
-                           FIXTURE_SIZE(switch_state_6)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_switch_state_request_encode(&request, &out),
+        &out,
+        switch_state_6,
+        FIXTURE_SIZE(switch_state_6)
+    ));
     TEST_ASSERT(loconet_message_switch_state_request_decode(&out, &decoded));
     TEST_ASSERT(decoded.address == 6);
 }
 
 static void codec_switch_input_report_round_trips(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSwitchInputReport report = {
-        .address = 2, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_ON};
+    const LocoNetMessageSwitchInputReport report =
+        {.address = 2, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_ON};
     LocoNetMessageSwitchInputReport decoded;
-    TEST_ASSERT(encoded_as(loconet_message_switch_input_report_encode(&report, &out),
-                           &out,
-                           switch_2_input_switch_on,
-                           FIXTURE_SIZE(switch_2_input_switch_on)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_switch_input_report_encode(&report, &out),
+        &out,
+        switch_2_input_switch_on,
+        FIXTURE_SIZE(switch_2_input_switch_on)
+    ));
     TEST_ASSERT(loconet_message_switch_input_report_decode(&out, &decoded));
     TEST_ASSERT(decoded.address == 2);
     TEST_ASSERT(decoded.source == LOCONET_INPUT_SOURCE_SWITCH);
@@ -119,13 +129,15 @@ static void codec_switch_input_report_round_trips(void) {
 
 static void codec_switch_output_report_round_trips(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageSwitchOutputReport report = {
-        .address = 2, .closed = LOCONET_SWITCH_OUTPUT_ON, .thrown = LOCONET_SWITCH_OUTPUT_OFF};
+    const LocoNetMessageSwitchOutputReport report =
+        {.address = 2, .closed = LOCONET_SWITCH_OUTPUT_ON, .thrown = LOCONET_SWITCH_OUTPUT_OFF};
     LocoNetMessageSwitchOutputReport decoded;
-    TEST_ASSERT(encoded_as(loconet_message_switch_output_report_encode(&report, &out),
-                           &out,
-                           switch_2_closed_output_on,
-                           FIXTURE_SIZE(switch_2_closed_output_on)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_switch_output_report_encode(&report, &out),
+        &out,
+        switch_2_closed_output_on,
+        FIXTURE_SIZE(switch_2_closed_output_on)
+    ));
     TEST_ASSERT(loconet_message_switch_output_report_decode(&out, &decoded));
     TEST_ASSERT(decoded.address == 2);
     TEST_ASSERT(decoded.closed == LOCONET_SWITCH_OUTPUT_ON);
@@ -158,18 +170,22 @@ static void codec_input_report_decodes_spec_bits(void) {
 
 static void codec_input_report_encodes_spec_bits(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageInputReport switch_input = {
-        .address = 4, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_ON};
-    const LocoNetMessageInputReport highest = {
-        .address = 2048, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_OFF};
-    TEST_ASSERT(encoded_as(loconet_message_input_report_encode(&switch_input, &out),
-                           &out,
-                           fixture_sensor_report,
-                           FIXTURE_SIZE(fixture_sensor_report)));
-    TEST_ASSERT(encoded_as(loconet_message_input_report_encode(&highest, &out),
-                           &out,
-                           sensor_2048_switch_off,
-                           FIXTURE_SIZE(sensor_2048_switch_off)));
+    const LocoNetMessageInputReport switch_input =
+        {.address = 4, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_ON};
+    const LocoNetMessageInputReport highest =
+        {.address = 2048, .source = LOCONET_INPUT_SOURCE_SWITCH, .state = LOCONET_INPUT_STATE_OFF};
+    TEST_ASSERT(encoded_as(
+        loconet_message_input_report_encode(&switch_input, &out),
+        &out,
+        fixture_sensor_report,
+        FIXTURE_SIZE(fixture_sensor_report)
+    ));
+    TEST_ASSERT(encoded_as(
+        loconet_message_input_report_encode(&highest, &out),
+        &out,
+        sensor_2048_switch_off,
+        FIXTURE_SIZE(sensor_2048_switch_off)
+    ));
 }
 
 static bool input_report_round_trips(const uint16_t address, const LocoNetInputSource source) {
@@ -194,14 +210,14 @@ static void codec_input_report_round_trips_every_address(void) {
 
 static void codec_input_report_rejects_out_of_range(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageInputReport zero = {
-        .address = 0, .source = LOCONET_INPUT_SOURCE_AUX, .state = LOCONET_INPUT_STATE_ON};
-    const LocoNetMessageInputReport too_high = {
-        .address = 2049, .source = LOCONET_INPUT_SOURCE_AUX, .state = LOCONET_INPUT_STATE_ON};
-    const LocoNetMessageInputReport bad_source = {
-        .address = 1, .source = (LocoNetInputSource)ENUM_OUT_OF_RANGE, .state = LOCONET_INPUT_STATE_ON};
-    const LocoNetMessageInputReport bad_state = {
-        .address = 1, .source = LOCONET_INPUT_SOURCE_AUX, .state = (LocoNetInputState)ENUM_OUT_OF_RANGE};
+    const LocoNetMessageInputReport zero =
+        {.address = 0, .source = LOCONET_INPUT_SOURCE_AUX, .state = LOCONET_INPUT_STATE_ON};
+    const LocoNetMessageInputReport too_high =
+        {.address = 2049, .source = LOCONET_INPUT_SOURCE_AUX, .state = LOCONET_INPUT_STATE_ON};
+    const LocoNetMessageInputReport bad_source =
+        {.address = 1, .source = (LocoNetInputSource)ENUM_OUT_OF_RANGE, .state = LOCONET_INPUT_STATE_ON};
+    const LocoNetMessageInputReport bad_state =
+        {.address = 1, .source = LOCONET_INPUT_SOURCE_AUX, .state = (LocoNetInputState)ENUM_OUT_OF_RANGE};
     TEST_ASSERT(!loconet_message_input_report_encode(&zero, &out));
     TEST_ASSERT(!loconet_message_input_report_encode(&too_high, &out));
     TEST_ASSERT(!loconet_message_input_report_encode(&bad_source, &out));
@@ -212,10 +228,12 @@ static void codec_long_ack_round_trips(void) {
     LocoNetMessageRaw out;
     const LocoNetMessageLongAck ack = {.opcode = LOCONET_OPC_SW_ACK, .response = 0x7F};
     LocoNetMessageLongAck decoded;
-    TEST_ASSERT(encoded_as(loconet_message_long_ack_encode(&ack, &out),
-                           &out,
-                           long_ack_switch_accepted,
-                           FIXTURE_SIZE(long_ack_switch_accepted)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_long_ack_encode(&ack, &out),
+        &out,
+        long_ack_switch_accepted,
+        FIXTURE_SIZE(long_ack_switch_accepted)
+    ));
     TEST_ASSERT(loconet_message_long_ack_decode(&out, &decoded));
     TEST_ASSERT(decoded.opcode == LOCONET_OPC_SW_ACK);
     TEST_ASSERT(decoded.response == 0x7F);

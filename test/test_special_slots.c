@@ -9,13 +9,13 @@
 #define PCMD_SERVICE_RESERVED 0x18
 
 static const uint8_t consist_functions_slot_5_f0_f1[] = {0xB6, 0x05, 0x11, 0x5D};
-static const uint8_t programmer_direct_write_cv29[] = {
-    0xEF, 0x0E, 0x7C, 0x68, 0x00, 0x00, 0x00, 0x07, 0x00, 0x1C, 0x26, 0x00, 0x00, 0x37};
-static const uint8_t fast_clock_14_35[] = {
-    0xE7, 0x0E, 0x7B, 0x0A, 0x00, 0x00, 0x67, 0x07, 0x76, 0x02, 0x40, 0x00, 0x00, 0x33};
+static const uint8_t programmer_direct_write_cv29[] =
+    {0xEF, 0x0E, 0x7C, 0x68, 0x00, 0x00, 0x00, 0x07, 0x00, 0x1C, 0x26, 0x00, 0x00, 0x37};
+static const uint8_t fast_clock_14_35[] =
+    {0xE7, 0x0E, 0x7B, 0x0A, 0x00, 0x00, 0x67, 0x07, 0x76, 0x02, 0x40, 0x00, 0x00, 0x33};
 
-static const LocoNetTrackStatus track_running = {
-    .power = true, .running = true, .loconet_1_1 = true, .programming_busy = false};
+static const LocoNetTrackStatus track_running =
+    {.power = true, .running = true, .loconet_1_1 = true, .programming_busy = false};
 
 static bool encoded_as(const bool encoded, const LocoNetMessageRaw *out, const uint8_t *bytes, const uint8_t size) {
     return encoded && fixture_message_equals(out, bytes, size) && loconet_message_raw_checksum_ok(out);
@@ -78,14 +78,18 @@ static bool clocks_equal(const LocoNetMessageFastClock *a, const LocoNetMessageF
 
 static void consist_functions_round_trip(void) {
     LocoNetMessageRaw out;
-    const LocoNetMessageConsistFunctions functions = {.slot = 5,
-                                                      .functions = LOCONET_FUNCTION(0) | LOCONET_FUNCTION(1)};
+    const LocoNetMessageConsistFunctions functions = {
+        .slot = 5,
+        .functions = LOCONET_FUNCTION(0) | LOCONET_FUNCTION(1)
+    };
     const LocoNetMessageConsistFunctions f5 = {.slot = 5, .functions = LOCONET_FUNCTION(5)};
     LocoNetMessageConsistFunctions decoded;
-    TEST_ASSERT(encoded_as(loconet_message_consist_functions_encode(&functions, &out),
-                           &out,
-                           consist_functions_slot_5_f0_f1,
-                           FIXTURE_SIZE(consist_functions_slot_5_f0_f1)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_consist_functions_encode(&functions, &out),
+        &out,
+        consist_functions_slot_5_f0_f1,
+        FIXTURE_SIZE(consist_functions_slot_5_f0_f1)
+    ));
     TEST_ASSERT(loconet_message_consist_functions_decode(&out, &decoded));
     TEST_ASSERT(decoded.slot == 5 && decoded.functions == functions.functions);
     TEST_ASSERT(!loconet_message_consist_functions_encode(&f5, &out));
@@ -95,10 +99,12 @@ static void programmer_task_matches_spec_layout(void) {
     LocoNetMessageRaw out;
     const LocoNetMessageProgrammerTask task = direct_write_cv29();
     LocoNetMessageProgrammerTask decoded;
-    TEST_ASSERT(encoded_as(loconet_message_programmer_task_encode(&task, &out),
-                           &out,
-                           programmer_direct_write_cv29,
-                           FIXTURE_SIZE(programmer_direct_write_cv29)));
+    TEST_ASSERT(encoded_as(
+        loconet_message_programmer_task_encode(&task, &out),
+        &out,
+        programmer_direct_write_cv29,
+        FIXTURE_SIZE(programmer_direct_write_cv29)
+    ));
     TEST_ASSERT(loconet_message_programmer_task_decode(&out, &decoded));
     TEST_ASSERT(tasks_equal(&decoded, &task));
 }
@@ -185,7 +191,11 @@ static void fast_clock_counts_up_from_256(void) {
     const LocoNetMessageFastClock clock = clock_14_35();
     LocoNetMessageFastClock decoded;
     TEST_ASSERT(encoded_as(
-        loconet_message_fast_clock_read_encode(&clock, &out), &out, fast_clock_14_35, FIXTURE_SIZE(fast_clock_14_35)));
+        loconet_message_fast_clock_read_encode(&clock, &out),
+        &out,
+        fast_clock_14_35,
+        FIXTURE_SIZE(fast_clock_14_35)
+    ));
     TEST_ASSERT(loconet_message_fast_clock_read_decode(&out, &decoded));
     TEST_ASSERT(clocks_equal(&decoded, &clock));
 }
