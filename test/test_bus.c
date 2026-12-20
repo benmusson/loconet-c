@@ -223,6 +223,18 @@ static void bus_reports_disconnect_after_100_ms_at_space(void) {
     TEST_ASSERT(test.fake.packets == 0);
 }
 
+static void bus_reports_disconnect_during_startup(void) {
+    BusTest test;
+    bus_test_start(&test);
+    test.fake.space = true;
+    loconet_bus_transmit(&test.bus, &test.packet);
+    bus_test_run_until_finished(&test);
+    TEST_ASSERT(test.finished && test.result == LOCONET_TRANSMIT_DISCONNECTED);
+    TEST_ASSERT(test.fake.packets == 0);
+    TEST_ASSERT(!loconet_bus_busy(&test.bus));
+    TEST_ASSERT(test.bus.phase == LOCONET_BUS_STARTUP);
+}
+
 static void bus_waits_startup_after_line_returns(void) {
     BusTest test;
     bus_test_start_idle(&test);
@@ -231,13 +243,13 @@ static void bus_waits_startup_after_line_returns(void) {
     loconet_bus_transmit(&test.bus, &test.packet);
     bus_test_run_until_finished(&test);
     test.finished = false;
-    loconet_bus_transmit(&test.bus, &test.packet);
     const int64_t held_until = test.fake.now + 2 * LOCONET_STARTUP_US;
     for (int i = 0; i < STEP_LIMIT && test.fake.wake < held_until; i++) bus_test_wake(&test);
     TEST_ASSERT(test.fake.now >= held_until - LOCONET_STARTUP_US);
     TEST_ASSERT(test.fake.packets == 0);
     test.fake.space = false;
     const int64_t returned = test.fake.now;
+    loconet_bus_transmit(&test.bus, &test.packet);
     bus_test_run_until_write(&test);
     TEST_ASSERT(test.fake.packets == 1);
     TEST_ASSERT(test.fake.written_at >= returned + LOCONET_STARTUP_US);
@@ -289,6 +301,7 @@ static const Test tests[] = {
     {.name = "bus gives up when never free", .run = bus_gives_up_when_never_free},
     {.name = "bus reports no echo", .run = bus_reports_no_echo},
     {.name = "bus reports disconnect after 100 ms at space", .run = bus_reports_disconnect_after_100_ms_at_space},
+    {.name = "bus reports disconnect during startup", .run = bus_reports_disconnect_during_startup},
     {.name = "bus waits startup after line returns", .run = bus_waits_startup_after_line_returns},
     {.name = "bus counts received break as collision", .run = bus_counts_received_break_as_collision},
     {.name = "bus holds one packet", .run = bus_holds_one_packet},

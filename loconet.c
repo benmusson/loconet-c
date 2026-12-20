@@ -1375,13 +1375,23 @@ static bool bus_collide(LocoNetBus *bus, const int64_t now) {
     return false;
 }
 
+static bool bus_drop_disconnected(LocoNetBus *bus, LocoNetTransmitResult *result) {
+    bus_finish(bus, LOCONET_TRANSMIT_DISCONNECTED, result);
+    bus->phase = LOCONET_BUS_STARTUP;
+    return true;
+}
+
+static bool bus_wait_for_line(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
+    bus->deadline_us = now + LOCONET_STARTUP_US;
+    bus_wake_at(bus, now + BUS_STARTUP_POLL_US);
+    if (bus->holding && bus_disconnected(bus, now)) return bus_drop_disconnected(bus, result);
+    return false;
+}
+
 static bool bus_wake_startup(LocoNetBus *bus, const int64_t now, LocoNetTransmitResult *result) {
-    (void)result;
-    if (bus_line_space(bus)) {
-        bus->deadline_us = now + LOCONET_STARTUP_US;
-        bus_wake_at(bus, now + BUS_STARTUP_POLL_US);
-        return false;
-    }
+    const bool low = bus_line_space(bus);
+    bus_track_low(bus, low, now);
+    if (low) return bus_wait_for_line(bus, now, result);
     if (now < bus->deadline_us) {
         bus_wake_at(bus, bus->deadline_us);
         return false;

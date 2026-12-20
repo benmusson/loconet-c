@@ -6,6 +6,8 @@
 - The bus writes a packet one byte at a time, each after the previous byte's echo matched. A collision
   then leaves nothing queued in the UART, so the BREAK isn't followed by the rest of the packet. This
   matters on the ESP32, which can only clear the TX FIFO of UART0.
+- A packet held during the start-up backoff ends as `LOCONET_TRANSMIT_DISCONNECTED` once the line
+  has been at space for 100 ms, instead of waiting until the line returns.
 
 ## 0.1.0 - 2026-12-20
 
