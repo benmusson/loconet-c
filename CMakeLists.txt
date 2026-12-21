@@ -15,6 +15,7 @@ endif()
 
 option(LOCONET_BUILD_TESTS "Build the host unit tests" ${LOCONET_TOP_LEVEL})
 option(LOCONET_STRICT "Treat warnings as errors" ${LOCONET_TOP_LEVEL})
+option(LOCONET_BUILD_EXAMPLES "Build the examples" ${LOCONET_TOP_LEVEL})
 option(LOCONET_SANITIZE "Build with address and undefined behaviour sanitizers" OFF)
 
 add_library(loconet src/loconet.c)
@@ -33,8 +34,15 @@ endfunction()
 
 loconet_apply_build_flags(loconet)
 
-if(LOCONET_BUILD_TESTS)
+if(LOCONET_BUILD_TESTS OR LOCONET_BUILD_EXAMPLES)
     enable_testing()
+endif()
+
+if(LOCONET_BUILD_EXAMPLES)
+    add_subdirectory(examples)
+endif()
+
+if(LOCONET_BUILD_TESTS)
     add_executable(loconet_tests
         test/main.c
         test/test.c

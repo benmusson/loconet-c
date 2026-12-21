@@ -6,6 +6,8 @@
 - `library.properties` for the Arduino IDE and `library.json` for PlatformIO, both for any architecture.
 - CI compiles a sketch in `test/arduino` with arduino-cli for the Arduino Uno, ESP32 and Raspberry Pi Pico,
   and with PlatformIO for the same three boards.
+- Two examples in plain C99, built and run with the tests: `virtual_bus`, three nodes on a simulated bus
+  that doubles as a template for a port, and `decode`, which decodes LocoNet hex bytes.
 
 ## 0.1.1 - 2026-12-20
 

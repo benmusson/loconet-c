@@ -72,6 +72,16 @@ loconet_send(&loconet, &message);
 happened on the bus. The port calls `loconet_port_byte`, `loconet_port_line_active`,
 `loconet_port_break` and `loconet_port_wake` from one task, and the callbacks run on that task.
 
+## Examples
+
+Both are plain C99 with `printf` and build with the tests.
+
+- `examples/virtual_bus` connects three nodes to a simulated bus. One throws a switch and the others receive
+  it; then two send at the same moment, collide, back off and both get through. `virtual_bus.c` is a complete
+  port in about 150 lines, a starting point for writing one for your hardware.
+- `examples/decode` decodes the hex bytes it is given, such as `loconet_decode B0 06 10 59`, and with none,
+  a built-in set of samples.
+
 ## Building the tests
 
 ```sh
