@@ -31,3 +31,45 @@ jobs:
         run: pip install clang-format==21.1.8
       - name: Check formatting
         run: git ls-files '*.c' '*.h' | xargs clang-format --dry-run --Werror
+
+  arduino:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - core: arduino:avr
+            fqbn: arduino:avr:uno
+          - core: esp32:esp32
+            fqbn: esp32:esp32:esp32
+            index: https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          - core: rp2040:rp2040
+            fqbn: rp2040:rp2040:rpipico
+            index: https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
+    env:
+      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: ${{ matrix.index }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install ${{ matrix.core }}
+      - name: Build
+        run: arduino-cli compile --fqbn ${{ matrix.fqbn }} --library . --warnings all test/arduino
+
+  platformio:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [uno, esp32dev, pico]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Build
+        run: pio ci test/arduino/arduino.ino --lib . --board ${{ matrix.board }}

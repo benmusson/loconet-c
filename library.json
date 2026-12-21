@@ -1,0 +1,19 @@
+{
+  "name": "loconet-c",
+  "version": "0.2.0",
+  "description": "Portable LocoNet wire format and transport in C99",
+  "keywords": ["loconet", "digitrax", "model railway"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/benmusson/loconet-c.git"
+  },
+  "authors": [{"name": "Ben Musson", "maintainer": true}],
+  "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/benmusson/loconet-c",
+  "frameworks": "*",
+  "platforms": "*",
+  "headers": "loconet.h",
+  "export": {
+    "exclude": [".github", "test"]
+  }
+}

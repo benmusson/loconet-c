@@ -9,31 +9,44 @@ The API reference for the latest release is at
 [benmusson.github.io/loconet-c](https://benmusson.github.io/loconet-c/).
 
 The library never allocates memory or calls the operating system, and every object is a
-struct you own. It is one header and one source file, `loconet.h` and `loconet.c`. Hardware
-access comes from a port; the ESP32 port is
+struct you own. It is one header and one source file, `src/loconet.h` and `src/loconet.c`.
+Hardware access comes from a port; the ESP32 port is
 [loconet-esp32](https://github.com/benmusson/loconet-esp32).
 
 Versions before 1.0 may change the API in any release. CHANGELOG.md lists each change.
 
-## Using it
+## Installing
 
-Copy `loconet.h` and `loconet.c` into your project, or add this repository as a CMake
-subdirectory and link the `loconet` target:
+ESP-IDF: add it to the project's `idf_component.yml`.
+
+```yaml
+dependencies:
+  loconet-c:
+    git: https://github.com/benmusson/loconet-c.git
+    version: v0.2.0
+```
+
+Arduino IDE: until loconet-c is in the Library Manager, download the source zip from the
+[release](https://github.com/benmusson/loconet-c/releases) and add it with Sketch > Include
+Library > Add .ZIP Library. It builds on any architecture. On an Arduino Uno a `LocoNet` takes
+about 1.5 KB of the 2 KB of RAM.
+
+PlatformIO: add it to `lib_deps` in `platformio.ini`.
+
+```ini
+lib_deps = https://github.com/benmusson/loconet-c.git#v0.2.0
+```
+
+CMake: add the repository as a subdirectory and link the `loconet` target.
 
 ```cmake
 add_subdirectory(loconet-c)
 target_link_libraries(app PRIVATE loconet)
 ```
 
-When `ESP_PLATFORM` is set, `CMakeLists.txt` registers the library as an ESP-IDF component. An
-ESP-IDF project can depend on a tag through the component manager, in its `idf_component.yml`:
+Anything else: copy `src/loconet.h` and `src/loconet.c` into the project.
 
-```yaml
-dependencies:
-  loconet-c:
-    git: https://github.com/benmusson/loconet-c.git
-    version: v0.1.1
-```
+## Using it
 
 An application sets up a `LocoNet` with its callbacks, attaches a board's port, and sends
 messages built by the encoders:
@@ -82,9 +95,9 @@ git ls-files '*.c' '*.h' | xargs clang-format -i
 
 ## Documentation
 
-The API reference comes from the Doxygen comments in `loconet.h`. CI builds it on every push and
-fails on a documentation error, and each release tag publishes it to GitHub Pages. To build it
-locally:
+The API reference comes from the Doxygen comments in `src/loconet.h`. CI builds it on every push
+and fails on a documentation error, and each release tag publishes it to GitHub Pages. To build
+it locally:
 
 ```sh
 mkdir -p build

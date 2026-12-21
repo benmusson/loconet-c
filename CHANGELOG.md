@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 - 2026-12-21
+
+- `loconet.c` and `loconet.h` moved to `src/`. The CMake and ESP-IDF builds take them from there.
+- `library.properties` for the Arduino IDE and `library.json` for PlatformIO, both for any architecture.
+- CI compiles a sketch in `test/arduino` with arduino-cli for the Arduino Uno, ESP32 and Raspberry Pi Pico,
+  and with PlatformIO for the same three boards.
+
 ## 0.1.1 - 2026-12-20
 
 - API reference built with Doxygen, published to GitHub Pages from each release tag.

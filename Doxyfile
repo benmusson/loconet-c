@@ -1,7 +1,7 @@
 PROJECT_NAME           = loconet-c
 PROJECT_NUMBER         = $(LOCONET_DOCS_VERSION)
 PROJECT_BRIEF          = "Portable LocoNet wire format and transport in C99"
-INPUT                  = loconet.h README.md
+INPUT                  = src/loconet.h README.md
 USE_MDFILE_AS_MAINPAGE = README.md
 OUTPUT_DIRECTORY       = build/docs
 OPTIMIZE_OUTPUT_FOR_C  = YES

@@ -1,11 +1,11 @@
 cmake_minimum_required(VERSION 3.16)
 
 if(ESP_PLATFORM)
-    idf_component_register(SRCS "loconet.c" INCLUDE_DIRS ".")
+    idf_component_register(SRCS "src/loconet.c" INCLUDE_DIRS "src")
     return()
 endif()
 
-project(loconet VERSION 0.1.1 LANGUAGES C)
+project(loconet VERSION 0.2.0 LANGUAGES C)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(LOCONET_TOP_LEVEL ON)
@@ -17,8 +17,8 @@ option(LOCONET_BUILD_TESTS "Build the host unit tests" ${LOCONET_TOP_LEVEL})
 option(LOCONET_STRICT "Treat warnings as errors" ${LOCONET_TOP_LEVEL})
 option(LOCONET_SANITIZE "Build with address and undefined behaviour sanitizers" OFF)
 
-add_library(loconet loconet.c)
-target_include_directories(loconet PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+add_library(loconet src/loconet.c)
+target_include_directories(loconet PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 set_target_properties(loconet PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 
 function(loconet_apply_build_flags target)

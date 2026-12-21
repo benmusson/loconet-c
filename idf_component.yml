@@ -1,4 +1,4 @@
-version: "0.1.1"
+version: "0.2.0"
 description: Portable LocoNet wire format and transport in C99
 url: https://github.com/benmusson/loconet-c
 repository: https://github.com/benmusson/loconet-c.git
