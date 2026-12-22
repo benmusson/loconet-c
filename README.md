@@ -48,9 +48,6 @@ Anything else: copy `src/loconet.h` and `src/loconet.c` into the project.
 
 ## Using it
 
-An application sets up a `LocoNet` with its callbacks, attaches a board's port, and sends
-messages built by the encoders:
-
 ```c
 static void on_message(void *ctx, const LocoNetMessageRaw *message) {
     LocoNetMessageInputReport report;
@@ -105,9 +102,7 @@ git ls-files '*.c' '*.h' | xargs clang-format -i
 
 ## Documentation
 
-The API reference comes from the Doxygen comments in `src/loconet.h`. CI builds it on every push
-and fails on a documentation error, and each release tag publishes it to GitHub Pages. To build
-it locally:
+To build the API reference from the Doxygen comments in `src/loconet.h`:
 
 ```sh
 mkdir -p build

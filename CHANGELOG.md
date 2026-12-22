@@ -4,8 +4,7 @@
 
 - `loconet.c` and `loconet.h` moved to `src/`. The CMake and ESP-IDF builds take them from there.
 - `library.properties` for the Arduino IDE and `library.json` for PlatformIO, both for any architecture.
-- CI compiles a sketch in `test/arduino` with arduino-cli for the Arduino Uno, ESP32 and Raspberry Pi Pico,
-  and with PlatformIO for the same three boards.
+- Tested with arduino-cli and PlatformIO on the Arduino Uno, ESP32 and Raspberry Pi Pico.
 - Two examples in plain C99, built and run with the tests: `virtual_bus`, three nodes on a simulated bus
   that doubles as a template for a port, and `decode`, which decodes LocoNet hex bytes.
 
@@ -13,8 +12,8 @@
 
 - API reference built with Doxygen, published to GitHub Pages from each release tag.
 - The bus writes a packet one byte at a time, each after the previous byte's echo matched. A collision
-  then leaves nothing queued in the UART, so the BREAK isn't followed by the rest of the packet. This
-  matters on the ESP32, which can only clear the TX FIFO of UART0.
+  then leaves nothing queued in the UART, so the BREAK isn't followed by the rest of the packet. The
+  ESP32 can only clear UART0's TX FIFO.
 - A packet held during the start-up backoff ends as `LOCONET_TRANSMIT_DISCONNECTED` once the line
   has been at space for 100 ms, instead of waiting until the line returns.
 
