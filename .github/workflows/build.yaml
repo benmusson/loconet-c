@@ -46,11 +46,12 @@ jobs:
           - core: rp2040:rp2040
             fqbn: rp2040:rp2040:rpipico
             index: https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
-    env:
-      ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS: ${{ matrix.index }}
     steps:
       - uses: actions/checkout@v4
       - uses: arduino/setup-arduino-cli@v2
+      - name: Add board index
+        if: matrix.index
+        run: echo "ARDUINO_BOARD_MANAGER_ADDITIONAL_URLS=${{ matrix.index }}" >> "$GITHUB_ENV"
       - name: Install core
         run: |
           arduino-cli core update-index
