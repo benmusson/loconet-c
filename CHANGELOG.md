@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1 - 2026-12-25
+
+- DIRF D5 set now means reverse, in `OPC_LOCO_DIRF` and slot data. The specification says it means forward,
+  but command stations run a loco backwards that way.
+
 ## 0.2.0 - 2026-12-21
 
 - `loconet.c` and `loconet.h` moved to `src/`. The CMake and ESP-IDF builds take them from there.

@@ -23,7 +23,7 @@ ESP-IDF: add it to the project's `idf_component.yml`.
 dependencies:
   loconet-c:
     git: https://github.com/benmusson/loconet-c.git
-    version: v0.2.0
+    version: v0.2.1
 ```
 
 Arduino IDE: until loconet-c is in the Library Manager, download the source zip from the
@@ -34,7 +34,7 @@ about 1.5 KB of the 2 KB of RAM.
 PlatformIO: add it to `lib_deps` in `platformio.ini`.
 
 ```ini
-lib_deps = https://github.com/benmusson/loconet-c.git#v0.2.0
+lib_deps = https://github.com/benmusson/loconet-c.git#v0.2.1
 ```
 
 CMake: add the repository as a subdirectory and link the `loconet` target.

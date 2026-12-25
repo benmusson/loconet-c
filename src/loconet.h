@@ -26,7 +26,7 @@ extern "C" {
 /** @brief Patch version of the library. */
 #define LOCONET_VERSION_PATCH 0
 /** @brief Version of the library as a "major.minor.patch" string. */
-#define LOCONET_VERSION "0.2.0"
+#define LOCONET_VERSION "0.2.1"
 
 /**
  * @brief The version of the compiled library.
@@ -534,7 +534,11 @@ bool loconet_message_long_ack_decode(const LocoNetMessageRaw *in, LocoNetMessage
 /** @brief The bit for function @p n in a functions mask: F0 is bit 0, F12 is bit 12. */
 #define LOCONET_FUNCTION(n) ((uint32_t)1 << (n))
 
-/** @brief DIRF D5 (SL_DIR): 1 for forward. */
+/**
+ * @brief DIRF D5 (SL_DIR): 1 for reverse.
+ *
+ * The specification says 1 is forward, but command stations and decoders run a loco in reverse when it is set.
+ */
 #define LOCONET_MASK_DIRF_DIRECTION 0x20
 /** @brief DIRF D4 (SL_F0): 1 when F0, the directional lighting, is on. */
 #define LOCONET_MASK_DIRF_F0 0x10

@@ -1,6 +1,6 @@
 {
   "name": "loconet-c",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Portable LocoNet wire format and transport in C99",
   "keywords": ["loconet", "digitrax", "model railway"],
   "repository": {

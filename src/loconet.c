@@ -582,7 +582,7 @@ static bool codec_direction_valid(const LocoNetDirection direction) {
 }
 
 static LocoNetDirection codec_direction(const uint8_t dirf) {
-    return codec_flag_set(dirf, LOCONET_MASK_DIRF_DIRECTION) ? LOCONET_DIRECTION_FORWARD : LOCONET_DIRECTION_REVERSE;
+    return codec_flag_set(dirf, LOCONET_MASK_DIRF_DIRECTION) ? LOCONET_DIRECTION_REVERSE : LOCONET_DIRECTION_FORWARD;
 }
 
 static uint8_t codec_dirf_function_bits(const uint32_t functions) {
@@ -591,7 +591,7 @@ static uint8_t codec_dirf_function_bits(const uint32_t functions) {
 }
 
 static uint8_t codec_dirf_byte(const LocoNetDirection direction, const uint32_t functions) {
-    return codec_flag(direction == LOCONET_DIRECTION_FORWARD, LOCONET_MASK_DIRF_DIRECTION)
+    return codec_flag(direction == LOCONET_DIRECTION_REVERSE, LOCONET_MASK_DIRF_DIRECTION)
          | codec_dirf_function_bits(functions);
 }
 

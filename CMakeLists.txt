@@ -5,7 +5,7 @@ if(ESP_PLATFORM)
     return()
 endif()
 
-project(loconet VERSION 0.2.0 LANGUAGES C)
+project(loconet VERSION 0.2.1 LANGUAGES C)
 
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
     set(LOCONET_TOP_LEVEL ON)

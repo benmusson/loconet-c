@@ -7,12 +7,13 @@
 #define ENUM_OUT_OF_RANGE 7
 
 static const uint8_t speed_slot_3[] = {0xA0, 0x03, 0x40, 0x1C};
-static const uint8_t dirf_slot_3_forward_f0_f2[] = {0xA1, 0x03, 0x32, 0x6F};
+static const uint8_t dirf_slot_3_forward_f0_f2[] = {0xA1, 0x03, 0x12, 0x4F};
+static const uint8_t dirf_slot_3_reverse[] = {0xA1, 0x03, 0x20, 0x7D};
 static const uint8_t sound_slot_3_f5_f8[] = {0xA2, 0x03, 0x09, 0x57};
 static const uint8_t f912_slot_3_f12[] = {0xA3, 0x03, 0x08, 0x57};
 static const uint8_t loco_address_1234[] = {0xBF, 0x09, 0x52, 0x1B};
 static const uint8_t slot_5_read[] =
-    {0xE7, 0x0E, 0x05, 0x33, 0x52, 0x40, 0x31, 0x07, 0x00, 0x09, 0x09, 0x2C, 0x02, 0x2A};
+    {0xE7, 0x0E, 0x05, 0x33, 0x52, 0x40, 0x11, 0x07, 0x00, 0x09, 0x09, 0x2C, 0x02, 0x0A};
 static const uint8_t immediate_three_bytes[] = {0xED, 0x0B, 0x7F, 0x32, 0x25, 0x03, 0x3F, 0x3C, 0x00, 0x00, 0x71};
 
 static bool encoded_as(const bool encoded, const LocoNetMessageRaw *out, const uint8_t *bytes, const uint8_t size) {
@@ -85,7 +86,7 @@ static void loco_speed_rejects_out_of_range(void) {
     TEST_ASSERT(!loconet_message_loco_speed_encode(&speed_too_high, &out));
 }
 
-static void loco_dirf_uses_spec_bits(void) {
+static void loco_dirf_clears_d5_for_forward(void) {
     LocoNetMessageRaw out;
     const LocoNetMessageLocoDirf dirf =
         {.slot = 3, .direction = LOCONET_DIRECTION_FORWARD, .functions = LOCONET_FUNCTION(0) | LOCONET_FUNCTION(2)};
@@ -100,6 +101,21 @@ static void loco_dirf_uses_spec_bits(void) {
     TEST_ASSERT(decoded.slot == 3);
     TEST_ASSERT(decoded.direction == LOCONET_DIRECTION_FORWARD);
     TEST_ASSERT(decoded.functions == (LOCONET_FUNCTION(0) | LOCONET_FUNCTION(2)));
+}
+
+static void loco_dirf_sets_d5_for_reverse(void) {
+    LocoNetMessageRaw out;
+    const LocoNetMessageLocoDirf dirf = {.slot = 3, .direction = LOCONET_DIRECTION_REVERSE, .functions = 0};
+    LocoNetMessageLocoDirf decoded;
+    TEST_ASSERT(encoded_as(
+        loconet_message_loco_dirf_encode(&dirf, &out),
+        &out,
+        dirf_slot_3_reverse,
+        FIXTURE_SIZE(dirf_slot_3_reverse)
+    ));
+    TEST_ASSERT(loconet_message_loco_dirf_decode(&out, &decoded));
+    TEST_ASSERT(decoded.direction == LOCONET_DIRECTION_REVERSE);
+    TEST_ASSERT(decoded.functions == 0);
 }
 
 static void loco_dirf_rejects_out_of_range(void) {
@@ -354,7 +370,8 @@ static void immediate_packet_decode_requires_marker(void) {
 static const Test tests[] = {
     {.name = "loco speed round trips", .run = loco_speed_round_trips},
     {.name = "loco speed rejects out of range", .run = loco_speed_rejects_out_of_range},
-    {.name = "loco dirf uses spec bits", .run = loco_dirf_uses_spec_bits},
+    {.name = "loco dirf clears d5 for forward", .run = loco_dirf_clears_d5_for_forward},
+    {.name = "loco dirf sets d5 for reverse", .run = loco_dirf_sets_d5_for_reverse},
     {.name = "loco dirf rejects out of range", .run = loco_dirf_rejects_out_of_range},
     {.name = "loco sound uses spec bits", .run = loco_sound_uses_spec_bits},
     {.name = "loco f912 round trips", .run = loco_f912_round_trips},
